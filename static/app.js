@@ -258,7 +258,7 @@ function seaRoute(p, v) {     // skąd i dokąd; zwraca dopiski pod trasą
     const done = from && to?.lat != null ? polar(from, p).km : 0, rest = to?.lat != null ? polar(p, to).km : 0;
     $('bar').firstChild.style.width = docked ? '100%' : (done + rest ? Math.min(97, Math.max(3, 100 * done / (done + rest))) : 3) + '%';
   }
-  return [docked && aim && goal?.code !== w.at.code && 'Następny cel: ' + (goal ? goal.name : aim.text), !docked && stops.length > 2 && 'Trasa: ' + stops.map(s => s.name).join(', '), !docked && aim && 'Cel wpisała załoga'];
+  return [docked && aim && !(goal?.lat != null && polar(goal, w.at).km < 40) && 'Następny cel: ' + (goal ? goal.name : aim.text), !docked && stops.length > 2 && 'Trasa: ' + stops.map(s => s.name).join(', '), !docked && aim && 'Cel wpisała załoga'];
 }
 function picture(f) {         // zdjęcie z Wikimedia Commons, zawsze z autorem i licencją
   $('photo').hidden = !f; if (!f || $('photo').dataset.src === f.src || !/^https:\/\/[a-z]+\.wikimedia\.org\//.test(f.src) || !/^https:\/\/commons\.wikimedia\.org\//.test(f.link)) return;
