@@ -10,8 +10,7 @@ const START = window.WPKS?.home || { name: 'Poznań', lat: 52.408, lon: 16.934 }
 const POLL = 5000;            // co ile pytamy serwer
 const LOST = 60;              // po tylu sekundach bez pozycji samolot znika
 let home = store.get('home', START);
-let mode = store.get('mode', 'air');
-let view = store.get('view-' + mode, mode === 'space' ? 'radar' : 'map');
+let view = store.get('view', 'map');
 let demo = false, online = false, base = null, picked = null, source = '', lastOk = 0, error = '';
 let range = 150;              // promień radaru w km
 const fleets = { air: new Map(), sea: new Map(), city: new Map(), rail: new Map() };
@@ -19,9 +18,9 @@ const fleets = { air: new Map(), sea: new Map(), city: new Map(), rail: new Map(
 const POINTS = { nature: ['Zjawiska NASA', 1800, true], quake: ['Trzęsienia ziemi', 120, true], river: ['Stany rzek', 600], smog: ['Jakość powietrza', 600],
   bike: ['Rowery miejskie', 120], temp: ['Temperatura i wiatr', 300, true], warn: ['Ostrzeżenia IMGW', 600, true], sonde: ['Balony pogodowe', 30, true] };
 for (const x of window.WPKL || []) POINTS[x.id] ??= [x.name, x.every, x.whole, x];   // warstwy dopisane w warstwy2.js
-const NAMES = { air: 'Samoloty', sea: 'Statki', city: 'Tramwaje i autobusy', rail: 'Pociągi i autokary', rain: 'Deszcz', ...Object.fromEntries(Object.entries(POINTS).map(([k, x]) => [k, x[0]])) };
+const NAMES = { air: 'Samoloty', sea: 'Statki', city: 'Tramwaje i autobusy', rail: 'Pociągi i autokary', rain: 'Deszcz', orbit: 'Satelity', stars: 'Gwiazdy i planety', ...Object.fromEntries(Object.entries(POINTS).map(([k, x]) => [k, x[0]])) };
 const extra = Object.fromEntries(Object.keys(POINTS).map(L => [L, { items: new Map(), at: -1e9, key: '', busy: false, ok: true, wait: 0 }]));
-let on = store.get('layers', null) || { [mode === 'space' ? 'air' : mode]: true };
+let on = store.get('warstwy', null) || { ...store.get('layers', {}), air: true, sea: true, city: true, rail: true };
 let rules = WPKF.restore(store.get('filters', null));
 const find = id => { if (id == null) return; for (const f of Object.values(fleets)) if (f.has(id)) return f.get(id); for (const e of Object.values(extra)) if (e.items.has(id)) return e.items.get(id); };
 const visible = p => p.id === picked || WPKF.passes(p, rules);
@@ -29,14 +28,13 @@ let follow = false;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const now = () => performance.now() / 1000;
 
-// Akweny do wyboru, gdy gadżet stoi z dala od wody
+// Miejsca do szybkiego skoku: akweny i miasta z komunikacją
 const BASINS = [['Zatoka Gdańska', 54.52, 18.86], ['Świnoujście', 53.98, 14.3], ['Rotterdam', 51.95, 4.0], ['Bosfor', 41.08, 29.02], ['Gibraltar', 35.98, -5.5]]
   .map(([name, lat, lon]) => ({ name, lat, lon }));
-let basin = store.get('basin', null);
 const TOWNS = [['poz', 'Poznań', 52.408, 16.934], ['waw', 'Warszawa', 52.232, 21.006], ['krk', 'Kraków', 50.062, 19.938], ['wro', 'Wrocław', 51.11, 17.032],
   ['lod', 'Łódź', 51.77, 19.457], ['gda', 'Gdańsk', 54.372, 18.62], ['szc', 'Szczecin', 53.429, 14.553]].map(([id, name, lat, lon]) => ({ id, name, lat, lon }));
-let town = store.get('town', null);
-const hub = () => mode === 'city' ? town || TOWNS.find(t => polar(home, t).km < 25) || TOWNS[0] : mode !== 'sea' ? home : basin || (BASINS.some(b => polar(home, b).km < 90) ? home : BASINS[0]);
+let spot = store.get('spot', null);      // wybrane miejsce z listy, inaczej patrzymy na dom
+const hub = () => spot || home;
 
 /* ---------- geometria ---------- */
 const rad = Math.PI / 180, KM = 111.195;
@@ -83,7 +81,7 @@ async function startMap() {
   base = { ...b, world: w };
   try {
     map = new maplibregl.Map({ container: 'map', style: offlineStyle(), center: [hub().lon, hub().lat], zoom: 6.5,
-      minZoom: 1, maxZoom: 17, maxPitch: 0, attributionControl: false, fadeDuration: 0 });
+      minZoom: .5, maxZoom: 17, maxPitch: 0, attributionControl: false, fadeDuration: 0 });
   } catch (e) { view = 'radar'; map = null; $('vmap').disabled = true; $('vmap').title = 'Mapa nie działa w tej przeglądarce'; return; }
   map.on('render', () => { if (view === 'map') draw(); });
   map.on('click', e => pick(e.point.x, e.point.y));
@@ -104,10 +102,10 @@ async function betterMap() {  // szczegółowa mapa OpenStreetMap, gdy jest inte
 function credit() {
   const link = (url, name) => `<a href="${url}">${name}</a>`, x = [];
   x.push(online ? `Mapa: ${link('https://openfreemap.org', 'OpenFreeMap')} © ${link('https://www.openmaptiles.org/', 'OpenMapTiles')}, dane © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}` : 'Mapa: Natural Earth');
-  if (!demo && mode === 'space') x.push(`Orbity: ${link('https://celestrak.org', 'CelesTrak')}`, 'Gwiazdy: d3-celestial', `Zorza: ${link('https://www.swpc.noaa.gov', 'NOAA SWPC')}`);
-  else if (!demo) {
+  if (!demo && (on.orbit || on.stars)) x.push(`Orbity: ${link('https://celestrak.org', 'CelesTrak')}`, 'Gwiazdy: d3-celestial', `Zorza: ${link('https://www.swpc.noaa.gov', 'NOAA SWPC')}`);
+  if (!demo) {
     if (on.air) x.push(`Samoloty: ${link('https://adsb.fi', 'adsb.fi')}, ${link('https://adsb.lol', 'adsb.lol')}`, `Trasy: ${link('https://www.adsbdb.com', 'adsbdb')}, ${link('https://hexdb.io', 'hexdb')}`, `Starty: ${link('https://opensky-network.org', 'OpenSky')}`);
-    if (on.sea) x.push(`Statki: ${link('https://openwaters.io/ais/', 'Open Waters AIS')} (${link('https://www.aishub.net', 'AISHub')}, Kystverket, Digitraffic, stacje ochotników). Nie do nawigacji.`);
+    if (on.sea) x.push(`Statki: ${link('https://openwaters.io/ais/', 'Open Waters AIS')} (${link('https://www.aishub.net', 'AISHub')}, Kystverket, Digitraffic, stacje ochotników). Nie do nawigacji.`, `Porty: ${link('https://github.com/datasets/un-locode', 'UN/LOCODE')}`, `Zdjęcia statków: ${link('https://commons.wikimedia.org', 'Wikimedia Commons')}`);
     if (on.city) x.push(`Komunikacja: ZTM Poznań, ZTM Warszawa przez ${link('https://mkuran.pl/gtfs/', 'mkuran.pl')}, ZTP Kraków, MPK Wrocław, Łódź, ZTM Gdańsk, ZDiTM Szczecin`);
     if (on.rail) x.push(`Pociągi i autokary: ${link('https://transitous.org/sources/', 'Transitous i źródła')}`);
     if (on.rain) x.push(`Deszcz: ${link('https://www.rainviewer.com', 'RainViewer')}`);
@@ -146,7 +144,7 @@ function area() {             // o jaki obszar pytać: to, co widać
 let busy = false, first = true;
 async function poll() {
   if (document.hidden) return;
-  if (mode === 'space') { pollAurora(); card(); return; }
+  if (on.stars) pollAurora();
   if (on.sea) pollSea(); if (on.city) pollCity(); if (on.rail) pollRail(); pollPoints(); rain();
   if (!on.air) { card(); return; }
   if (busy) return;
@@ -154,7 +152,7 @@ async function poll() {
   try {
     if (demo) accept(simulate(), 'symulacja');
     else {
-      const a = first && mode === 'air' ? { ...home, km: 280 } : area();
+      const a = first && !spot ? { ...home, km: 280 } : area();
       const lon = ((a.lon + 540) % 360) - 180;
       const r = await fetch(`api/aircraft?lat=${a.lat.toFixed(3)}&lon=${lon.toFixed(3)}&r=${Math.min(250, a.km / 1.852).toFixed(0)}`,
         { signal: AbortSignal.timeout(25000) });
@@ -166,7 +164,7 @@ async function poll() {
         accept(d.aircraft.map(x => ({ ...x, age: (x.age || 0) + d.delay })), d.source);
       }
     }
-    if (first) { first = false; if (mode === 'air') fit(false); }
+    if (first) { first = false; if (!spot && touched < 0) fit(false); }
   } catch (e) {
     if (first && location.protocol === 'file:') { demo = true; credit(); }
     else { error = 'Brak połączenia z danymi, próbuję dalej'; console.warn(e.message); }
@@ -187,12 +185,12 @@ let seaError = '', seaBusy = false, seaAt = 0, seaFirst = true, seaKey = '';
 async function pollSea() {
   const a = area(), key = [a.lat.toFixed(1), a.lon.toFixed(1), Math.round(a.km / 20)].join();
   if (seaBusy || document.hidden || demo || key === seaKey && now() - seaAt < 28) return card();
-  seaBusy = true; const asked = hub();
+  seaBusy = true;
   try {
-    const lead = seaFirst && mode === 'sea', q = lead ? { ...asked, km: 70 } : a, lon = ((q.lon + 540) % 360) - 180;
+    const q = a, lon = ((q.lon + 540) % 360) - 180;
     const r = await fetch(`api/ships?lat=${q.lat.toFixed(3)}&lon=${lon.toFixed(3)}&r=${Math.min(250, q.km).toFixed(0)}`, { signal: AbortSignal.timeout(40000) });
     const d = await r.json(); if (!r.ok) throw Error(d.error);
-    if (asked === hub()) {
+    {
       const t = now(), fleet = fleets.sea, ids = new Set();
       for (const s of d.ships) {
         ids.add(s.id); const old = fleet.get(s.id);
@@ -203,24 +201,28 @@ async function pollSea() {
       }
       for (const id of fleet.keys()) if (!ids.has(id) && id !== picked) fleet.delete(id);
       seaError = ''; seaAt = t; seaKey = key;
-      if (seaFirst) { seaFirst = false; if (lead) fit(false); }
+      seaFirst = false;
     }
   } catch (e) { seaError = 'Brak połączenia z danymi o statkach, próbuję dalej'; }
   seaBusy = false; card(); draw();
 }
-const vessels = new Map();
+const vessels = new Map();    // numer statku -> szczegóły, trasa i zdjęcie, pobierane po dotknięciu
 async function shipDetails(p) {
-  if (vessels.has(p.id)) return; vessels.set(p.id, null);
-  try { const r = await fetch('api/ship?id=' + p.id, { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw 0; vessels.set(p.id, await r.json()); }
-  catch { vessels.delete(p.id); }
-  if (picked === p.id) { card(); reveal(); }
+  if (vessels.has(p.id)) return; const v = { wait: true }; vessels.set(p.id, v);
+  const get = async (url, use) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(35000) }); if (!r.ok) throw 0; use(await r.json()); } catch { v.failed = true; } if (picked === p.id) { card(); reveal(); draw(); } };
+  await Promise.all([
+    get('api/ship?id=' + p.id, d => Object.assign(v, d)).then(() => v.imo && get(`api/photo?imo=${v.imo}&name=${encodeURIComponent(v.name || '')}`, d => { v.photo = d.src && d; })),
+    get('api/voyage?id=' + p.id, d => { v.way = d; }).then(() => { v.wait = false; }),
+  ]);
+  if (picked === p.id) card(); if (v.failed) setTimeout(() => vessels.delete(p.id), 30000);
 }
 function drawShips(boxes) {
   const spots = gather('sea', 20), tilt = view === 'map' ? map.getBearing() : 0, near = view === 'map' ? map.getZoom() > 11.5 : range < 6, z = depth(), big = z > 13 ? 1.7 : near ? 1.4 : 1.15;
   spots.sort((a, b) => (a.p.id === picked) - (b.p.id === picked) || a.p.moving - b.p.moving);
   for (const s of spots) {
     const { p } = s, on = p.id === picked, color = kindOf(p)[1];
-    if (p.moving && p.trail.length) {
+    const way = on && vessels.get(p.id)?.way?.path; if (way) { g.strokeStyle = color; g.lineWidth = 2.5; g.globalAlpha = .8; g.beginPath(); way.map(([lat, lon]) => project({ lat, lon })).concat(s).forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.stroke(); g.globalAlpha = 1; }
+    else if (p.moving && p.trail.length) {
       g.strokeStyle = color; g.globalAlpha = .6; g.lineWidth = 2; g.beginPath();
       [...p.trail, s.at].forEach((w, i) => { const q = project(w); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.stroke(); g.globalAlpha = 1;
     }
@@ -239,19 +241,41 @@ function drawShips(boxes) {
   }
   shown.push(...spots);
 }
+const dayTime = ms => new Date(ms).toLocaleString('pl-PL', { day: 'numeric', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function arrival(eta) {       // załoga wpisuje miesiąc, dzień i godzinę UTC; stare wpisy pomijamy
+  const m = /^(\d\d)-(\d\d) (\d\d):(\d\d)$/.exec(eta || ''); if (!m || m[1] === '00' || m[2] === '00') return null;
+  const y = new Date().getUTCFullYear(), t = [y - 1, y, y + 1].map(k => Date.UTC(k, m[1] - 1, +m[2], +m[3], +m[4])).sort((a, b) => Math.abs(a - Date.now()) - Math.abs(b - Date.now()))[0];
+  return t > Date.now() - 36e5 && t < Date.now() + 70 * 864e5 ? t : null;
+}
+function seaRoute(p, v) {     // skąd i dokąd; zwraca dopiski pod trasą
+  const w = v.way || {}, aim = v.goal, stops = aim?.stops || [], goal = stops.at(-1), docked = !p.moving && w.at, eta = arrival(v.eta);
+  const from = docked ? w.from : p.moving && w.at || w.from || (stops.length > 1 ? stops[0] : null), to = docked ? w.at : goal, left = from === w.from && w.left;
+  if (from || to || aim) {
+    $('route').hidden = false; $('route').classList.add('sea');
+    $('oi').textContent = from ? from.name : v.wait ? '…' : 'nieznany'; $('di').textContent = to ? to.name : aim ? aim.text : 'nieznany';
+    $('oc').textContent = 'Skąd'; $('dc').textContent = 'Dokąd'; $('left').textContent = $('op').textContent = $('dp').textContent = $('nr').textContent = '';
+    $('ot').textContent = left ? 'wypłynął ' + dayTime(left * 1000) : ''; $('dt').textContent = docked ? w.since ? 'od ' + dayTime(w.since * 1000) : 'na miejscu' : eta ? 'ok. ' + dayTime(eta) : '';
+    const done = from && to?.lat != null ? polar(from, p).km : 0, rest = to?.lat != null ? polar(p, to).km : 0;
+    $('bar').firstChild.style.width = docked ? '100%' : (done + rest ? Math.min(97, Math.max(3, 100 * done / (done + rest))) : 3) + '%';
+  }
+  return [docked && aim && goal?.code !== w.at.code && 'Następny cel: ' + (goal ? goal.name : aim.text), !docked && stops.length > 2 && 'Trasa: ' + stops.map(s => s.name).join(', '), !docked && aim && 'Cel wpisała załoga'];
+}
+function picture(f) {         // zdjęcie z Wikimedia Commons, zawsze z autorem i licencją
+  $('photo').hidden = !f; if (!f || $('photo').dataset.src === f.src || !/^https:\/\/[a-z]+\.wikimedia\.org\//.test(f.src) || !/^https:\/\/commons\.wikimedia\.org\//.test(f.link)) return;
+  $('photo').dataset.src = f.src; const i = $('photo').querySelector('img'); i.width = f.w; i.height = f.h; i.src = f.src; i.onerror = () => { $('photo').hidden = true; const v = vessels.get(picked); if (v) v.photo = null; };
+  $('photo').querySelector('a').href = f.link; $('photo').querySelector('figcaption').textContent = `Fot. ${f.by}, ${f.licence}, Wikimedia Commons`;
+}
 function seaCard(p) {
-  const v = vessels.get(p.id) || {}, len = p.len || v.length;
-  $('route').hidden = $('plan').hidden = true;
-  $('cname').textContent = p.call || 'Bez nazwy'; $('ctype').textContent = [WPKI.nameOf(WPKI.ship(p)), country(p.flag), len && len + ' m'].filter(Boolean).join(', ');
+  shipDetails(p); const v = vessels.get(p.id) || {}, len = p.len || v.length;
+  $('cname').textContent = p.call || 'Bez nazwy'; $('ctype').textContent = [WPKI.nameOf(WPKI.ship(p)), country(p.flag), len && len + ' m', v.built && 'z ' + v.built + '\u00a0r.'].filter(Boolean).join(', ');
   $('l1').textContent = 'Prędkość'; $('l2').textContent = 'Kurs'; $('l3').textContent = 'Od Ciebie';
   $('calt').textContent = p.moving ? p.kn.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' w' : 'stoi'; $('cspd').textContent = p.moving && p.track != null ? Math.round(p.track) + '°' : '–';
   $('cdist').textContent = num(polar(home, where(p)).km) + ' km';
   $('near').textContent = NAV[p.nav] || (p.moving ? 'W ruchu' : 'Na postoju');
-  const eta = /^(\d\d)-(\d\d) (\d\d:\d\d)$/.exec(v.eta || ''), old = Math.round((now() - p.t) / 60);
-  const goal = v.destination && 'Cel według załogi: ' + v.destination + (eta && eta[1] !== '00' ? `, ${eta[2]}.${eta[1]} o ${eta[3]} UTC` : '');
-  $('info').textContent = [goal, v.draught && `Zanurzenie ${v.draught.toLocaleString('pl-PL')} m`, old < 2 ? 'Pozycja sprzed chwili' : old < 90 ? `Pozycja sprzed ${old} min` : `Pozycja sprzed ${Math.round(old / 60)} godz`].filter(Boolean).join('. ') + '.'; $('info').hidden = false;
-  const url = 'https://www.marinetraffic.com/en/ais/details/ships/mmsi:' + p.id;
-  $('links').hidden = false; $('buy').href = url; $('buy').textContent = 'Zdjęcia i szczegóły'; $('cmp').style.display = 'none'; qr(url, 'Statek na telefonie');
+  const notes = seaRoute(p, v), old = Math.round((now() - p.t) / 60); picture(v.photo);
+  $('info').textContent = [...notes, v.wait && 'Sprawdzam, skąd płynie', v.owner && 'Armator: ' + v.owner, v.draught && `Zanurzenie ${v.draught.toLocaleString('pl-PL')} m`, old < 2 ? 'Pozycja sprzed chwili' : old < 90 ? `Pozycja sprzed ${old} min` : `Pozycja sprzed ${Math.round(old / 60)} godz`].filter(Boolean).join('. ') + '.'; $('info').hidden = false;
+  const url = 'https://www.vesselfinder.com/vessels/details/' + p.id;
+  $('links').hidden = false; $('buy').href = url; $('buy').textContent = 'Szczegóły na VesselFinder'; $('cmp').style.display = 'none'; qr(url, 'Statek na telefonie'); if (v.photo) $('qr').hidden = true;
 }
 
 /* ---------- miasto ---------- */
@@ -471,7 +495,7 @@ let wet = null, wetAt = -1e9, wetStep = 0, wetSoon;
 const rainSoon = () => { clearTimeout(wetSoon); wetSoon = setTimeout(rain, 150); };
 async function rain() {
   if (!map) return;
-  if (!on.rain || mode === 'space') { for (const f of wet?.frames || []) if (map.getLayer(f.id)) { map.removeLayer(f.id); map.removeSource(f.id); } return; }
+  if (!on.rain) { for (const f of wet?.frames || []) if (map.getLayer(f.id)) { map.removeLayer(f.id); map.removeSource(f.id); } return; }
   if (now() - wetAt > 300) {
     wetAt = now();
     try {
@@ -490,7 +514,7 @@ async function rain() {
   });
 }
 setInterval(() => {           // powolna pętla, na końcu dłużej stoi najnowszy obraz
-  if (!wet || !on.rain || view !== 'map' || mode === 'space' || document.hidden || calm) return;
+  if (!wet || !on.rain || view !== 'map' || document.hidden || calm) return;
   const n = wet.frames.length; wetStep = (wetStep + 1) % (n + 4); const k = Math.min(wetStep, n - 1);
   wet.frames.forEach((f, i) => { if (map.getLayer(f.id)) map.setPaintProperty(f.id, 'raster-opacity', i === k ? .65 : 0); });
   $('wet').textContent = 'Deszcz ' + clock(wet.frames[k].time * 1000);
@@ -712,9 +736,9 @@ function outline(c) {         // liczony tylko po zmianie zasięgu lub miejsca
 function draw() {
   if (!W || (view === 'map' && !map)) return;
   g.clearRect(0, 0, W, H);
-  if (mode === 'space') { WPK.space?.draw(); return; }
   const turn = (now() * 45) % 360, boxes = [], spots = on.air ? gather('air') : []; shown = [];
   if (view === 'radar') drawRadar(turn);
+  WPK.space?.back(on.stars, boxes);
   for (const q of spots) boxes.push([q.x - 11, q.y - 11, q.x + 11, q.y + 11]);
   if (on.air) drawTrip();
   const small = '500 14px Barlow,sans-serif';
@@ -762,10 +786,11 @@ function draw() {
     boxes.push(b); text(name, s.x + (on ? 25 : 16), s.y + 5, '#f3efe6', '600 14px Barlow,sans-serif');
   }
   shown.push(...spots);
+  WPK.space?.front(on.stars, on.orbit, boxes);
 }
 let lastDraw = 0;
 function tick(t) {            // spokojnie 15 klatek/s, przy przesuwaniu mapy pełna płynność
-  const lively = mode !== 'space' && (on.air || on.city || on.rail || on.sea && view === 'radar');
+  const lively = on.air || on.city || on.rail || on.sea && view === 'radar';
   if (t - lastDraw > (lively ? 66 : 250) && !document.hidden) {
     lastDraw = t; const p = follow && find(picked), still = !map?.isMoving();
     if (p && view === 'map' && still) { const at = where(p); map.jumpTo({ center: [at.lon, at.lat] }); }
@@ -776,14 +801,15 @@ function tick(t) {            // spokojnie 15 klatek/s, przy przesuwaniu mapy pe
 
 /* ---------- panel ---------- */
 function pick(x, y) {
-  $('place').hidden = true; if (mode === 'space') { WPK.space?.pick(x, y); return; }
+  $('place').hidden = true;
   let best = null, d = 30;
   for (const s of shown) { const k = Math.hypot(s.x - x, s.y - y) + (s.p.moving === false ? 8 : POINTS[s.p.L] ? 5 : 0); if (k < d) { d = k; best = s.p.id; } }
-  choose(best);
+  const far = WPK.space?.hit(x, y, d); WPK.space?.select(far || null); choose(far ? null : best);
 }
 function choose(id) {
+  if (id != null) WPK.space?.select(null);
   if (id !== picked) follow = false;
-  picked = id; const p = find(id); if (p?.L === 'sea') shipDetails(p); if (p?.L === 'air') details(p); card(); reveal(); draw();
+  picked = id; const p = find(id); if (p?.L === 'sea') shipDetails(p); if (p?.L === 'air') details(p); card(); reveal(); draw(); WPK.panel?.build();
 }
 function nearest(p) {         // kiedy i jak blisko przeleci, jeśli nie zmieni kursu
   const at = where(p), o = polar(home, at);
@@ -807,10 +833,7 @@ function status() {           // co widać, skąd i jak świeże
   const age = Math.round(t - Math.max(on.air ? lastOk : 0, on.city ? cityAt : 0, on.sea ? seaAt : 0, on.rail ? railAt : 0)), far = [on.city && cityFar && 'tramwaje i autobusy', ...Object.keys(POINTS).filter(L => on[L] && extra[L].far).map(L => L === 'wiki' ? NAMES[L] : NAMES[L].toLowerCase())].filter(Boolean);
   $('src').textContent = bad.join('. ') || (demo ? 'Symulacja, to nie są prawdziwe loty' : far.length ? 'Przybliż mapę, żeby zobaczyć: ' + far.join(', ') : text ? `w widoku, ${age < 2 ? 'teraz' : age + ' s temu'}` : '');
   $('state').className = bad.length ? 'bad' : '';
-  const key = [on.sea, on.city, on.rail].join(); if ($('legend').dataset.key !== key) {
-    $('legend').dataset.key = key;
-    $('legend').innerHTML = [...(on.city ? Object.entries(RIDE).map(([id, k]) => [k[2].toLowerCase(), k[0], id + 'F']) : []), ...(on.rail ? Object.entries(TRAIN).map(([id, k]) => [k[2].toLowerCase(), k[0], id]) : []), ...(on.sea ? KINDS.map((k, i) => [k[0], k[1], KIND_ICONS[i]]) : [])].map(k => `<b style="color:${k[1]}">${WPKI.svg(k[2], k[1])}${k[0]}</b>`).join(' ');
-  }
+  const sky = [...(on.orbit && WPK.space?.status() || []), on.stars && glow()].filter(Boolean).join('. '); if ($('legend').textContent !== sky) $('legend').textContent = sky;
   $('wet').hidden = !(on.rain && view === 'map' && wet);
 }
 function signOf(p) {          // ikona i kolor obiektu, takie same jak na mapie
@@ -822,13 +845,13 @@ function mapsAt(at) {         // Google Maps z pinezką dokładnie tam, gdzie ob
   $('a-map').hidden = !at; if (at) $('a-map').href = `https://www.google.com/maps/search/?api=1&query=${at.lat.toFixed(5)},${(((at.lon + 540) % 360) - 180).toFixed(5)}`;
 }
 function card() {
-  $('facts').hidden = false; $('acts').hidden = mode === 'space'; $('a-map').hidden = true;
-  if (mode === 'space') { WPK.space?.card(); $('wet').hidden = true; $('legend').dataset.key = ''; $('legend').textContent = glow() || ''; return; }
+  $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
   status();
+  if (WPK.space?.picked()) { $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
   const p = find(picked); $('card').hidden = !p; if (!p) { follow = false; return; }
   badge(...signOf(p)); mapsAt(where(p));
   $('route').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
-  $('a-more').hidden = $('a-only').hidden = !WPKF.groupOf(p); $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
+  $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
   if (p.L === 'sea') return seaCard(p); if (p.L === 'city') return cityCard(p); if (p.L === 'rail') return railCard(p); if (p.L !== 'air') return pointCard(p);
   $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
   $('cname').textContent = p.call || p.reg || 'Bez znaku';
@@ -839,9 +862,8 @@ function card() {
   $('near').textContent = nearest(p); if (!flights.has(p.id + p.call)) details(p); trip(p);
 }
 function fit(smooth = true) { // zasięg tak, by objąć kilka najbliższych
-  if (mode === 'space') { WPK.space?.fit(); return; }
   follow = false; const c = hub(), d = [...fleets.air.values()].filter(visible).map(p => polar(home, where(p)).km).sort((a, b) => a - b);
-  range = mode === 'city' ? 3.5 : mode === 'sea' ? 45 : Math.min(300, Math.max(30, (d[Math.min(6, d.length - 1)] || 130) * 1.150));
+  range = spot ? spot.km : Math.min(300, Math.max(30, (d[Math.min(6, d.length - 1)] || 130) * 1.150));
   if (!map) return;
   const a = range / KM, o = a / Math.cos(c.lat * rad), wide = W > H * 1.1;
   map.fitBounds([[c.lon - o, c.lat - a], [c.lon + o, c.lat + a]],
@@ -849,40 +871,27 @@ function fit(smooth = true) { // zasięg tak, by objąć kilka najbliższych
 }
 function show(v) {
   if (v === 'map' && !map) return;
-  view = v; store.set('view-' + mode, v); document.body.classList.toggle('radar', v === 'radar');
+  view = v; store.set('view', v); document.body.classList.toggle('radar', v === 'radar');
   $('vmap').setAttribute('aria-pressed', v === 'map'); $('vradar').setAttribute('aria-pressed', v === 'radar');
-  $('credit').style.visibility = ''; draw(); if (mode === 'space') WPK.space?.fit(); if (started) poll();
+  $('credit').style.visibility = ''; draw(); if (started) poll();
 }
-const setRange = r => { if (mode === 'space') return; range = Math.min(460, Math.max(1.5, r)); draw(); clearTimeout(setRange.t); setRange.t = setTimeout(poll, 400); };
-function go(m, byHand = true) { // zmiana trybu: woda, powietrze, kosmos
-  if (byHand) touched = now();
-  if (m !== mode) {
-    if (mode === 'space') WPK.space?.pick(-1e4, -1e4);
-    mode = m; store.set('mode', m); picked = null; follow = false; shown = []; error = ''; $('place').hidden = true; $('card').hidden = true; $('legend').textContent = ''; $('legend').dataset.key = '';
-    if (m !== 'space') { for (const L of ['air', 'sea', 'city']) on[L] = L === m; store.set('layers', on); }
-    view = store.get('view-' + m, m === 'space' ? 'radar' : 'map');
-  }
-  if (!map) view = 'radar'; else map.setMinZoom(m === 'space' ? 0 : 1);
-  for (const k of ['sea', 'air', 'city', 'space']) $('m-' + k).setAttribute('aria-pressed', k === m);
-  $('vmap').textContent = m === 'space' ? 'Świat' : 'Mapa'; $('vradar').textContent = m === 'space' ? 'Niebo' : 'Radar';
-  credit(); if (m === 'space') loadSpace(); size(); show(view); fit(false); card(); rain(); WPK.panel?.build(); if (started) poll();
-}
-for (const k of ['sea', 'air', 'city', 'space']) $('m-' + k).onclick = () => go(k);
+const setRange = r => { range = Math.min(460, Math.max(1.5, r)); draw(); clearTimeout(setRange.t); setRange.t = setTimeout(poll, 400); };
 let auto = store.get('auto', false), touched = -1e9, turned = now();
 const showAuto = () => $('auto').setAttribute('aria-pressed', auto);
 $('auto').onclick = () => { auto = !auto; store.set('auto', auto); turned = now(); touched = -1e9; showAuto(); };
 addEventListener('pointerdown', e => { if (!e.target.closest?.('#auto')) touched = now(); }, true);
-setInterval(() => {           // co 30 s następny tryb, a po dotknięciu minuta spokoju
+setInterval(() => {           // co 30 s zmiana mapy i radaru, a po dotknięciu minuta spokoju
   if (!auto || document.hidden || now() - touched < 60 || now() - turned < 30) return;
-  turned = now(); go(({ sea: 'air', air: 'city', city: 'space', space: 'sea' })[mode], false);
+  turned = now(); show(view === 'map' ? 'radar' : 'map');
 }, 1000);
 let spaceLoading = null, started = false;
-function loadSpace() {
+function loadSpace() {         // rachunki nieba są duże, więc dopiero gdy ktoś włączy taką warstwę
+  if (!on.orbit && !on.stars) return;
   const add = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src + VER; s.onload = ok; s.onerror = no; document.head.append(s); });
   spaceLoading ??= Promise.all([add('vendor/astronomy.js'), add('vendor/satellite.js')]).then(() => add('space.js')).then(() => WPK.space.start())
-    .then(() => { if (mode === 'space') { fit(false); card(); draw(); } }).catch(e => { console.error(e); spaceLoading = null; if (mode === 'space') $('src').textContent = 'Nie wczytano danych nieba'; });
+    .then(() => { card(); draw(); }).catch(e => { console.error(e); spaceLoading = null; });
 }
-window.WPK = { ver: VER, badge, mapsAt, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, redraw: () => { if (mode === 'space') { card(); draw(); } } };
+window.WPK = { ver: VER, badge, mapsAt, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
 
 /* ---------- dla panelu: warstwy, filtry, ukrywanie, szukanie ---------- */
 const labelOf = p => p.L === 'rail' ? p.line : p.L === 'city' ? `${RIDE[p.type][1]} ${p.line}` : p.L === 'air' || p.L === 'sea' ? p.call || p.reg || p.type || 'Bez nazwy' : p.name;
@@ -898,12 +907,18 @@ WPK.app = {
   shipKinds: [...KINDS.map((k, i) => [KIND_IDS[i], k[0], k[1], KIND_ICONS[i]]), ['rest', 'inne', '#c3cfca', 'ship']], rides: Object.entries(RIDE).map(([k, x]) => [k, x[2], x[0], k + 'F']), trains: Object.entries(TRAIN).map(([k, x]) => [k, x[2], x[0], k]),
   shipColor: kind => kindOf({ kind })[1],
   setLayer(L, yes) {
-    on[L] = yes; store.set('layers', on); if (mode === 'space' && yes) { go(['air', 'sea', 'city'].includes(L) ? L : 'air'); return; }
+    on[L] = yes; store.set('warstwy', on); loadSpace(); if (!yes && (L === 'orbit' || L === 'stars')) WPK.space?.select(null);
     if (!yes && find(picked)?.L === L) picked = null; if (L === 'rain') { $('wet').textContent = 'Deszcz'; } credit(); rain(); draw(); card(); poll();
+  },
+  selected() {                // do panelu: wybrany obiekt i co można z nim zrobić
+    const p = find(picked), group = p && WPKF.groupOf(p); if (!p) return null;
+    const hide = rule => { rules.hidden = [...rules.hidden.filter(h => h.id !== rule.id || h.group !== rule.group), rule]; choose(null); saveRules(); };
+    return { name: labelOf(p), sign: signOf(p), hide: () => hide({ L: p.L, id: p.id, label: labelOf(p) }), group: group && groupName(p),
+      hideGroup: () => hide({ L: p.L, group, label: groupName(p) }), onlyGroup: () => { rules.only[p.L] = { group, label: groupName(p) }; saveRules(); } };
   },
   changed: saveRules, reset() { rules = WPKF.fresh(); saveRules(); },
   search(words) {
-    const w = words.trim().toLowerCase(); if (!w || mode === 'space') return [];
+    const w = words.trim().toLowerCase(); if (!w) return [];
     const out = [], add = p => {
       const name = labelOf(p), note = [NAMES[p.L], p.L === 'city' ? [TOWNS.find(t => t.id === p.city)?.name, p.head].filter(Boolean).join(', ') : p.L === 'rail' ? p.from.name + ' – ' + p.to.name : p.airline || p.desc || (p.L === 'sea' ? kindOf(p)[3] : POINTS[p.L] ? p.tag : '')].filter(Boolean).join(' · ');
       const hay = [name, note, p.reg, p.type, p.nr, p.line, p.id].filter(Boolean).join(' ').toLowerCase(); if (hay.includes(w)) out.push({ id: p.id, name, note, sign: signOf(p), rank: (p.line || '').toLowerCase() === w ? 0 : name.toLowerCase().startsWith(w) ? 1 : 2 });
@@ -917,32 +932,28 @@ WPK.app = {
     else setRange(Math.max(range, polar(hub(), at).km * 1.1));
   },
 };
-function hide(rule) { rules.hidden = [...rules.hidden.filter(h => h.id !== rule.id || h.group !== rule.group), rule]; choose(null); saveRules(); WPK.panel?.build(); }
-$('a-hide').onclick = () => { const p = find(picked); if (p) hide({ L: p.L, id: p.id, label: labelOf(p) }); };
-$('a-more').onclick = () => { const p = find(picked); if (p) hide({ L: p.L, group: WPKF.groupOf(p), label: groupName(p) }); };
-$('a-only').onclick = () => { const p = find(picked); if (!p) return; rules.only[p.L] = { group: WPKF.groupOf(p), label: groupName(p) }; saveRules(); WPK.panel?.build(); };
 $('a-play').onclick = () => { const p = find(picked); if (p?.audio) play(p); };
 $('hush').onclick = () => { if (playing) play({ id: playing }); };
-$('a-map').onclick = () => { const p = mode !== 'space' && find(picked); if (p) mapsAt(where(p)); };   // pozycja z chwili kliknięcia
+$('a-map').onclick = () => { const p = find(picked); if (p) mapsAt(where(p)); };   // pozycja z chwili kliknięcia
 $('a-follow').onclick = () => { follow = !follow; card(); };
 
 const zoom = k => view === 'map' ? map.easeTo({ zoom: map.getZoom() + k, duration: calm ? 0 : 250 }) : setRange(range / 1.500 ** k);
 $('vmap').onclick = () => show('map'); $('vradar').onclick = () => show('radar');
 $('plus').onclick = () => zoom(1); $('minus').onclick = () => zoom(-1);
-$('fit').onclick = () => fit(); $('shut').onclick = () => { picked = null; follow = false; if (mode === 'space') WPK.space?.pick(-1e4, -1e4); card(); draw(); };
+$('fit').onclick = () => fit(); $('shut').onclick = () => { picked = null; follow = false; WPK.space?.select(null); card(); draw(); WPK.panel?.build(); };
 
 /* ---------- miejsce ---------- */
-function move(h) { home = h; store.set('home', h); $('place').hidden = true; WPK.space?.moved(); fit(); card(); poll(); }
+function goSpot(s) { spot = s; store.set('spot', s); $('place').hidden = true; fit(); card(); poll(); }
+function move(h) { home = h; store.set('home', h); WPK.space?.moved(); goSpot(null); }
 $('pin').onclick = () => {
   const box = $('place'); if (box.hidden && !$('panel').hidden) $('pshut').click(); box.hidden = !box.hidden; $('pin').setAttribute('aria-expanded', !box.hidden); if (box.hidden) return;
-  picked = null; if (mode === 'space') WPK.space?.pick(-1e4, -1e4); card();
-  const pickBasin = b => { basin = b; store.set('basin', b); box.hidden = true; seaFirst = true; seaKey = ''; fleets.sea.clear(); fit(); card(); poll(); };
-  const pickTown = t => { town = t; store.set('town', t); box.hidden = true; fleets.city.clear(); cityKey = ''; fit(); card(); poll(); };
-  const items = mode === 'sea' ? BASINS.map(b => [b.name, () => pickBasin(b)]) : mode === 'city' ? TOWNS.map(t => [t.name, () => pickTown(t)]) : [[START.name, () => move(START)]];
-  if (view === 'map' && mode !== 'space' && mode !== 'city') items.push(['Środek mapy', () => { const c = map.getCenter(); (mode === 'sea' ? pickBasin : move)({ name: 'Moje miejsce', lat: c.lat, lon: c.lng }); }]);
-  if (mode !== 'sea' && mode !== 'city' && !demo && isSecureContext && navigator.geolocation) items.push(['Moja lokalizacja', () => navigator.geolocation.getCurrentPosition(
+  picked = null; WPK.space?.select(null); card();
+  const items = [['Moje miejsce'], [START.name, () => move(START)]];
+  if (view === 'map') items.push(['Środek mapy', () => { const c = map.getCenter(); move({ name: 'Moje miejsce', lat: c.lat, lon: c.lng }); }]);
+  if (!demo && isSecureContext && navigator.geolocation) items.push(['Moja lokalizacja', () => navigator.geolocation.getCurrentPosition(
     p => move({ name: 'Tu jesteś', lat: p.coords.latitude, lon: p.coords.longitude }), () => { error = 'Nie udało się odczytać lokalizacji'; card(); })]);
-  box.replaceChildren(...items.map(([t, f]) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; return b; }));
+  items.push(['Skocz do'], ...TOWNS.map(t => [t.name, () => goSpot({ ...t, km: 3.5 })]), ...BASINS.map(b => [b.name, () => goSpot({ ...b, km: 45 })]));
+  box.replaceChildren(...items.map(([t, f]) => { const b = document.createElement(f ? 'button' : 'h2'); b.textContent = t; if (f) b.onclick = f; return b; }));
 };
 
 /* ---------- radar: szczypanie, kółko, stuknięcie ---------- */
@@ -956,20 +967,20 @@ cv.onpointermove = e => {
 };
 cv.onpointerup = cv.onpointercancel = e => { fingers.delete(e.pointerId); if (!moved && e.type === 'pointerup') pick(e.clientX, e.clientY); };
 cv.addEventListener('wheel', e => { e.preventDefault(); setRange(range * 1.0015 ** e.deltaY); }, { passive: false });
-addEventListener('keydown', e => { if (e.key === 'Escape') { picked = null; if (mode === 'space') WPK.space?.pick(-1e4, -1e4); $('place').hidden = true; card(); draw(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { picked = null; WPK.space?.select(null); $('place').hidden = true; card(); draw(); } });
 addEventListener('resize', size);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
 (async () => {
   await startMap().catch(() => { view = 'radar'; error = 'Nie wczytano pliku mapy'; });
-  size(); showAuto(); go(mode, false);
+  size(); showAuto(); if (!map) view = 'radar'; credit(); loadSpace(); show(view); fit(false); card(); rain();
   document.fonts.load('600 14px Barlow', 'Łó').catch(() => {});
-  if (mode === 'air' && on.air) await poll();
-  else {                      // start w innym trybie: sprawdź tylko, czy jest serwer
+  if (on.air) await poll();
+  else {                      // bez samolotów: sprawdź tylko, czy jest serwer
     const r = await fetch('api/ship?id=0').catch(() => null); demo = !r || !(r.headers.get('content-type') || '').includes('json');
     if (demo) { credit(); card(); }
   }
-  started = true; if (mode !== 'air' || !on.air) poll();
+  started = true; if (!on.air) poll();
   if (map && !demo) betterMap();
   setInterval(poll, POLL); setInterval(card, 1000); requestAnimationFrame(tick);
 })();

@@ -1,8 +1,8 @@
-/* Tryb kosmos: niebo nad Tobą i mapa świata z satelitami. Wszystko liczone na urządzeniu. */
+/* Warstwy kosmiczne: niebo nad Tobą na radarze, satelity i noc na mapie. Wszystko liczone na urządzeniu. */
 {
 const { $, g, rad, polar, text, free, num, clock, plural, calm } = WPK, A = Astronomy, S = satellite;
 const F = '500 14px Barlow,sans-serif', B = '600 14px Barlow,sans-serif';
-let sky = null, sats = [], orbitsAt = 0, trouble = '', picked = null, dots = [];
+let sky = null, sats = [], orbitsAt = 0, trouble = '', picked = null;
 const BODIES = [['Sun', 'Słońce', '#ffd66b', 11], ['Moon', 'Księżyc', '#f3efe6', 11], ['Mercury', 'Merkury', '#d9c7b0', 3.500], ['Venus', 'Wenus', '#fff3cf', 6], ['Mars', 'Mars', '#ff9a72', 4.500], ['Jupiter', 'Jowisz', '#ffe0b5', 6], ['Saturn', 'Saturn', '#f0d9a0', 5], ['Uranus', 'Uran', '#a8e3e6', 3], ['Neptune', 'Neptun', '#9ab8ff', 3]];
 const SIGNS = Object.fromEntries('And Andromeda|Aql Orzeł|Aqr Wodnik|Ari Baran|Aur Woźnica|Boo Wolarz|CMa Wielki Pies|CMi Mały Pies|Cnc Rak|Cap Koziorożec|Cas Kasjopeja|Cep Cefeusz|Cet Wieloryb|CrB Korona Północna|Cyg Łabędź|Dra Smok|Eri Erydan|Gem Bliźnięta|Her Herkules|Hya Hydra|Leo Lew|Lep Zając|Lib Waga|Lyr Lutnia|Oph Wężownik|Ori Orion|Peg Pegaz|Per Perseusz|Psc Ryby|Sco Skorpion|Sgr Strzelec|Tau Byk|UMa Wielka Niedźwiedzica|UMi Mała Niedźwiedzica|Vir Panna'.split('|').map(s => [s.slice(0, 3), s.slice(4)]));
 const NAMES = { 25544: 'ISS', 48274: 'Tiangong', 20580: 'Teleskop Hubble’a' };
@@ -69,11 +69,8 @@ async function plan() {       // szuka widocznego przelotu ISS dzień po dniu, b
 
 /* ---------- niebo ---------- */
 let stars = [], starsAt = 0, lines = [], names = [];
-function dome() {
-  const [W, H] = WPK.size(), wide = W > H * 1.1, top = wide ? 12 : 112, low = wide ? 38 : 44, r = Math.min(W / 2 - 12, (H - top - low) / 2);
-  return { x: W / 2, y: wide ? top + r : top + r, r };
-}
-function onSky(alt, az, c = dome()) { const d = (90 - alt) / 90 * c.r; return { x: c.x - d * Math.sin(az * rad), y: c.y - d * Math.cos(az * rad) }; } // patrzymy w górę, więc wschód jest po lewej
+const dome = () => WPK.radar();       // niebo leży na tarczy radaru: środek to zenit, brzeg to horyzont, kierunki jak na mapie
+function onSky(alt, az, c = dome()) { const d = (90 - alt) / 90 * c.r; return { x: c.x + d * Math.sin(az * rad), y: c.y - d * Math.cos(az * rad) }; }
 function turnStars() {
   const d = Date.now(); if (d - starsAt < 2e4) return; starsAt = d;
   const h = WPK.home(), lst = A.SiderealTime(new Date()) * 15 + h.lon, sf = Math.sin(h.lat * rad), cf = Math.cos(h.lat * rad);
@@ -88,44 +85,37 @@ function turnStars() {
     return [name, ...at(Math.atan2(y, x) / rad, Math.atan2(z, Math.hypot(x, y)) / rad)];
   }).filter(n => n[1] > 8);
 }
-const mix = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * k)).join() + ')';
 const clear = s => s.o.alt > 10 && sunAlt < -5 && s.lit;
-function drawSky() {
-  const [W, H] = WPK.size(), c = dome(), dark = Math.min(1, Math.max(0, (2 - sunAlt) / 14)), boxes = [];
-  g.fillStyle = '#0d2b30'; g.fillRect(0, 0, W, H);
-  g.fillStyle = mix([74, 134, 158], [9, 22, 32], dark); g.beginPath(); g.arc(c.x, c.y, c.r, 0, 7); g.fill();
-  g.save(); g.beginPath(); g.arc(c.x, c.y, c.r, 0, 7); g.clip();
-  const see = Math.max(0, (dark - .45) / .55);
-  if (see > 0 && sky) {
-    turnStars();
-    g.strokeStyle = `rgba(150,214,235,${.22 * see})`; g.lineWidth = 1; g.beginPath();
-    for (const l of lines) for (let i = 1; i < l.length; i++) { if (l[i][0] < 0 && l[i - 1][0] < 0) continue; const a = onSky(...l[i - 1], c), b = onSky(...l[i], c); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } g.stroke();
-    for (const [alt, az, mag] of stars) { const q = onSky(alt, az, c); g.fillStyle = `rgba(255,252,240,${see * Math.min(1, 1.150 - mag * .16)})`; g.beginPath(); g.arc(q.x, q.y, Math.max(.7, 2.900 - mag * .48), 0, 7); g.fill(); }
-  }
-  g.strokeStyle = 'rgba(243,239,230,.16)'; g.lineWidth = 1; for (const a of [30, 60]) { g.beginPath(); g.arc(c.x, c.y, (90 - a) / 90 * c.r, 0, 7); g.stroke(); }
-  if (picked?.rec || dots.some(s => s.nr === 25544 && s.o.alt > 0)) { // tor na najbliższe minuty
-    const s = picked?.rec ? picked : sats.find(s => s.nr === 25544); g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,138,92,.8)'; g.lineWidth = 2; g.beginPath(); let pen = false;
-    for (let m = 0; m <= 14; m += .5) { const o = look(s, new Date(Date.now() + m * 6e4)); if (!o || o.alt < 0) { pen = false; continue; } const q = onSky(o.alt, o.az, c); pen ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); pen = true; }
-    g.stroke(); g.setLineDash([]);
-  }
+function disc(c) { g.save(); g.beginPath(); g.arc(c.x, c.y, c.r, 0, 7); g.clip(); }
+function drawStars(c, boxes) {
+  const see = Math.max(.35, Math.min(1, (2 - sunAlt) / 14)); if (!sky) return; disc(c); turnStars();      // w dzień bledsze, ale nadal są na swoim miejscu
+  g.strokeStyle = `rgba(150,214,235,${.25 * see})`; g.lineWidth = 1; g.beginPath();
+  for (const l of lines) for (let i = 1; i < l.length; i++) { if (l[i][0] < 0 && l[i - 1][0] < 0) continue; const a = onSky(...l[i - 1], c), b = onSky(...l[i], c); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); } g.stroke();
+  for (const [alt, az, mag] of stars) { const q = onSky(alt, az, c); g.fillStyle = `rgba(255,252,240,${see * Math.min(1, 1.150 - mag * .16)})`; g.beginPath(); g.arc(q.x, q.y, Math.max(.7, 2.900 - mag * .48), 0, 7); g.fill(); }
+  for (const [name, alt, az] of names) label(name, onSky(alt, az, c), 0, `rgba(150,190,205,${.8 * see})`, F, [...boxes], false, true);
   g.restore();
-  g.strokeStyle = 'rgba(243,239,230,.7)'; g.lineWidth = 2; g.beginPath(); g.arc(c.x, c.y, c.r, 0, 7); g.stroke();
-  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([s, az]) => { const q = onSky(5, az, c); text(s, q.x, q.y + 5, '#f3efe6', '600 16px Barlow,sans-serif', 'center'); boxes.push([q.x - 9, q.y - 10, q.x + 9, q.y + 10]); });
-  shown = [];
+}
+function drawPlanets(c, boxes) {
   for (const b of bodies) {
     if (b.alt < 0) continue; const q = onSky(b.alt, b.az, c); shown.push({ it: b, ...q }); boxes.push([q.x - b.r - 2, q.y - b.r - 2, q.x + b.r + 2, q.y + b.r + 2]);
     if (b.id === 'Moon') moon(q.x, q.y, b.r); else { g.fillStyle = b.color; g.beginPath(); g.arc(q.x, q.y, b.r, 0, 7); g.fill(); }
     if (b.id === 'Saturn') { g.strokeStyle = b.color; g.lineWidth = 1.500; g.beginPath(); g.ellipse(q.x, q.y, 10, 3, -.4, 0, 7); g.stroke(); }
     label(b.name, q, b.r + 5, '#f3efe6', B, boxes, b.id !== 'Neptune' && b.id !== 'Uranus');
   }
-  const order = [...dots].sort((a, b) => (!!NAMES[b.nr] - !!NAMES[a.nr]) || clear(b) - clear(a));
-  for (const s of order) {
-    if (s.o.alt < 0) continue; const q = onSky(s.o.alt, s.o.az, c), ok = clear(s), big = NAMES[s.nr]; shown.push({ it: s, ...q });
-    if (big || ok || s === picked) mark(s, q, big ? 1 : .75, big ? '#ff8a5c' : '#ffe9a8'); else { g.fillStyle = 'rgba(169,184,178,.55)'; g.beginPath(); g.arc(q.x, q.y, 2, 0, 7); g.fill(); }
+}
+const wanted = s => s === picked || !WPK.app.filters().orbit.off.includes({ stage: 'stage', sat: 'sat' }[iconOf(s)] || 'station');
+function drawDots(c, boxes) {
+  if (picked?.rec) {          // tor na najbliższe minuty
+    disc(c); g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,138,92,.8)'; g.lineWidth = 2; g.beginPath(); let pen = false;
+    for (let m = 0; m <= 14; m += .5) { const o = look(picked, new Date(Date.now() + m * 6e4)); if (!o || o.alt < 0) { pen = false; continue; } const q = onSky(o.alt, o.az, c); pen ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); pen = true; }
+    g.stroke(); g.restore();
+  }
+  const d = new Date(), dots = sats.filter(wanted).map(s => { s.o = look(s, d); s.lit = s.o && lit(s.o.pos, sunVec); return s; }).filter(s => s.o && s.o.alt > 0);
+  for (const s of dots.sort((a, b) => (!!NAMES[b.nr] - !!NAMES[a.nr]) || clear(b) - clear(a))) {
+    const q = onSky(s.o.alt, s.o.az, c), ok = clear(s), big = NAMES[s.nr]; shown.push({ it: s, ...q });
+    mark(s, q, big ? 1 : ok || s === picked ? .75 : .6, big ? '#ff8a5c' : ok || s === picked ? '#ffe9a8' : '#a9b8b2');
     if (big || ok || s === picked) label(s.name, q, 15, big ? '#ffb698' : '#e8dcb4', big ? B : F, boxes, big || s === picked);
   }
-  if (see > .3) for (const [name, alt, az] of names) label(name, onSky(alt, az, c), 0, `rgba(150,190,205,${.75 * see})`, F, boxes, false, true);
-  ring(c);
 }
 let shown = [];
 function label(s, q, gap, color, font, boxes, must, mid) {
@@ -138,21 +128,28 @@ function moon(x, y, r) {      // tarcza z właściwą fazą
   g.save(); g.translate(x, y); g.fillStyle = '#46525a'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.fillStyle = '#f3efe6'; g.beginPath();
   g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, s < 0); g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, (k > 0) === (s > 0)); g.fill(); g.restore();
 }
-function ring(c) {
+function ring() {
   if (!picked) return; const q = shown.find(s => s.it === picked || s.it.id && s.it.id === picked.id); if (!q) return;
   g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(q.x, q.y, 17, 0, 7); g.stroke();
 }
 
 /* ---------- świat ---------- */
-function drawWorld() {
-  const map = WPK.plane(); if (!map) return; const [W, H] = WPK.size(), mid = map.getCenter().lng, boxes = [];
-  const wrap = lon => lon + 360 * Math.round((mid - lon) / 360), at = (lat, lon) => map.project([lon, Math.max(-85, Math.min(85, lat))]);
+const flat = () => { const map = WPK.plane(), mid = map.getCenter().lng, wrap = lon => lon + 360 * Math.round((mid - lon) / 360); return { mid, wrap, at: (lat, lon) => map.project([lon, Math.max(-85, Math.min(85, lat))]) }; };
+function drawNight() {
+  const { mid, at } = flat();
   if (sunSub) {               // noc
     const pole = sunSub.lat > 0 ? -85 : 85, t = Math.tan((Math.abs(sunSub.lat) < .3 ? .3 : sunSub.lat) * rad); g.fillStyle = 'rgba(5,12,18,.5)'; g.beginPath();
     for (let l = mid - 360; l <= mid + 360; l += 4) { const q = at(Math.atan(-Math.cos((l - sunSub.lon) * rad) / t) / rad, l); l === mid - 360 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y); }
     for (const l of [mid + 360, mid - 360]) { const q = at(pole, l); g.lineTo(q.x, q.y + (pole < 0 ? 2000 : -2000)); } g.fill();
   }
-  const s = picked?.rec ? picked : sats.find(s => s.nr === 25544);
+}
+function drawSun(boxes) {
+  const { wrap, at } = flat();
+  if (sunSub) { const q = at(sunSub.lat, wrap(sunSub.lon)); g.fillStyle = '#ffd66b'; g.beginPath(); g.arc(q.x, q.y, 8, 0, 7); g.fill(); label('Słońce w zenicie', q, 13, '#ffe39a', F, boxes); }
+}
+function drawWorld(boxes) {
+  const { wrap, at } = flat(), [W, H] = WPK.size();
+  const s = picked?.rec ? picked : WPK.plane().getZoom() < 4 && sats.find(s => s.nr === 25544 && wanted(s));
   if (s) {
     const here = look(s, new Date(), true); let last = here && wrap(here.lon);
     if (here) for (const [from, to, dash, color] of [[0, -46, [], 'rgba(255,138,92,.45)'], [0, 94, [7, 6], 'rgba(255,138,92,.95)']]) {
@@ -161,15 +158,11 @@ function drawWorld() {
       g.stroke();
     } g.setLineDash([]);
   }
-  const hm = WPK.home(), hq = at(hm.lat, wrap(hm.lon)); g.strokeStyle = '#ff8a5c'; g.lineWidth = 2.500; g.beginPath(); g.arc(hq.x, hq.y, 6, 0, 7); g.stroke(); label(hm.name, hq, 11, '#ffb698', B, boxes, true);
-  shown = [];
-  for (const sat of [...sats].sort((a, b) => !!NAMES[b.nr] - !!NAMES[a.nr])) {
+  for (const sat of sats.filter(wanted).sort((a, b) => !!NAMES[b.nr] - !!NAMES[a.nr])) {
     const o = look(sat, new Date(), true); if (!o) continue; const q = at(o.lat, wrap(o.lon)); if (q.x < 0 || q.y < 0 || q.x > W || q.y > H) continue;
     const big = NAMES[sat.nr]; shown.push({ it: sat, x: q.x, y: q.y }); mark(sat, q, big ? 1.1 : sat === picked ? 1 : .75, big ? '#ff8a5c' : '#c3cfca');
     if (big || sat === picked) label(sat.name, q, 17, '#f3efe6', B, boxes, true);
   }
-  if (sunSub) { const q = at(sunSub.lat, wrap(sunSub.lon)); g.fillStyle = '#ffd66b'; g.beginPath(); g.arc(q.x, q.y, 8, 0, 7); g.fill(); label('Słońce w zenicie', q, 13, '#ffe39a', F, boxes); }
-  ring();
 }
 
 /* ---------- karta i podpis ---------- */
@@ -177,7 +170,7 @@ const day = t => { const d = new Date(t), n = new Date(), k = Math.round((new Da
 function wait(ms) { const m = Math.max(1, Math.round(ms / 6e4)), h = Math.floor(m / 60); return m < 60 ? `${m} min` : h < 24 ? `${h} godz. ${m % 60} min` : `${Math.floor(h / 24)} ${plural(Math.floor(h / 24), 'dzień', 'dni', 'dni')} ${h % 24} godz.`; }
 let own = null, ownFor = '';
 function status() {
-  if (trouble) return [trouble, 'Planety i gwiazdy działają bez internetu'];
+  if (trouble) return [trouble];
   if (!sats.length) return ['Liczę orbity', ''];
   if (next && Date.now() > next.z + 5e3) plan();
   if (next) {
@@ -188,8 +181,7 @@ function status() {
   return nextFor ? ['Przez 10 dni brak widocznych przelotów ISS', 'Lata, ale w dzień albo w cieniu Ziemi'] : ['Szukam widocznego przelotu ISS', ''];
 }
 function card() {
-  const [a, b] = status(); $('count').textContent = a; $('src').textContent = b; $('state').className = trouble ? 'bad' : '';
-  $('card').hidden = !picked; if (!picked) return;
+  if (!picked) return;
   $('route').hidden = $('plan').hidden = $('links').hidden = true; $('info').hidden = false;
   if (picked.rec) {
     const s = picked, o = look(s, new Date(), true); if (!o) return;
@@ -230,14 +222,13 @@ async function orbits() {
 }
 WPK.space = {
   async start() { sky = await fetch('sky.json' + WPK.ver).then(r => r.json()); refresh(); orbits(); setInterval(orbits, 3 * 36e5); setInterval(() => { if (trouble) orbits(); }, 6e4); },
-  draw() {
-    refresh(); const d = new Date();
-    if (WPK.view() === 'map') return drawWorld();
-    dots = sats.map(s => { s.o = look(s, d); s.lit = s.o && lit(s.o.pos, sunVec); return s; }).filter(s => s.o);
-    drawSky();
+  back(on, boxes) { if (!on) return; refresh(); WPK.view() === 'map' ? drawNight() : drawStars(dome(), boxes); },
+  front(planets, orbit, boxes) {
+    shown = []; if (!planets && !orbit) return; refresh(); const flatMap = WPK.view() === 'map', c = flatMap ? null : dome();
+    if (planets) flatMap ? drawSun(boxes) : drawPlanets(c, boxes); if (orbit) flatMap ? drawWorld(boxes) : drawDots(c, boxes); ring();
   },
-  pick(x, y) { let best = null, d = 26; for (const s of shown) { const k = Math.hypot(s.x - x, s.y - y) + (s.it.rec && !NAMES[s.it.nr] ? 5 : 0); if (k < d) { d = k; best = s.it; } } picked = best; WPK.redraw(); },
+  hit(x, y, d) { let best = null; for (const s of shown) { const k = Math.hypot(s.x - x, s.y - y) + 3; if (k < Math.min(d, 26)) { d = k; best = s.it; } } return best; },
+  select(it) { picked = it; }, picked: () => picked, status,
   card, moved() { bodiesAt = starsAt = 0; ownFor = ''; if (sats.length) plan(); },
-  fit() { const map = WPK.plane(); if (!map || WPK.view() !== 'map') return; const [W] = WPK.size(); map.jumpTo({ center: [WPK.home().lon, 25], zoom: Math.max(.3, Math.log2(W / 512)), bearing: 0 }); },
 };
 }

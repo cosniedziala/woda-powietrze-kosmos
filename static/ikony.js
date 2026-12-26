@@ -123,7 +123,7 @@ function ship(p) {
 }
 const LIFE = { Plantae: 'leaf', Fungi: 'shroom', Protozoa: 'shroom', Aves: 'bird', Mammalia: 'paw', Insecta: 'bug', Arachnida: 'bug' };
 const EVENT = { wildfires: 'flame', severeStorms: 'storm', volcanoes: 'volcano', seaLakeIce: 'ice', snow: 'ice', floods: 'wave' };
-const LAYER = { air: 'jet', sea: 'cargo', city: 'tramF', rail: 'fast', rain: 'rain', temp: 'thermo', warn: 'alert', bike: 'bike', river: 'gauge', smog: 'smog', sonde: 'sonde', quake: 'quake', nature: 'storm', wind: 'wind', metar: 'sock', wave: 'wave',
+const LAYER = { orbit: 'sat', stars: 'spark', air: 'jet', sea: 'cargo', city: 'tramF', rail: 'fast', rain: 'rain', temp: 'thermo', warn: 'alert', bike: 'bike', river: 'gauge', smog: 'smog', sonde: 'sonde', quake: 'quake', nature: 'storm', wind: 'wind', metar: 'sock', wave: 'wave',
   pollen: 'flower', sensor: 'house', wiki: 'book', ev: 'bolt', fuel: 'pump', ski: 'ski', wild: 'paw', radio: 'tower', iss: 'station', gps: 'gps', fire: 'flame', rocket: 'rocket' };
 function of(p) {              // ikona dowolnego obiektu z mapy
   if (p.L === 'air') return plane(p); if (p.L === 'sea') return ship(p); if (p.L === 'city') return p.type === 'tram' ? 'tram' : 'bus'; if (p.L === 'rail') return p.kind === 'fast' || p.kind === 'coach' ? p.kind : 'local';

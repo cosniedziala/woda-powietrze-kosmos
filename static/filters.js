@@ -19,6 +19,7 @@ const fresh = () => ({
   city: { offCity: [], offType: [], lines: '' },
   rail: { off: [], late: false, text: '' },
   ski: { open: false }, ev: { min: 0 }, river: { hot: false }, quake: { min: 2.5 }, bike: { full: false },
+  orbit: { off: [] },
   hidden: [], only: {},
 });
 // zapisane ustawienia mogą pochodzić ze starszej wersji, więc uzupełniamy braki
@@ -74,7 +75,7 @@ function passes(p, f) {
 }
 function active(f) {                  // ile rzeczy jest teraz ograniczonych
   const d = fresh(); let n = f.hidden.length + Object.values(f.only).filter(Boolean).length;
-  for (const L of ['air', 'sea', 'city', 'rail', 'ski', 'ev', 'river', 'quake', 'bike']) for (const k in d[L]) if (JSON.stringify(d[L][k]) !== JSON.stringify(f[L][k])) n++;
+  for (const L of ['air', 'sea', 'city', 'rail', 'ski', 'ev', 'river', 'quake', 'bike', 'orbit']) for (const k in d[L]) if (JSON.stringify(d[L][k]) !== JSON.stringify(f[L][k])) n++;
   return n;
 }
 root.WPKF = { CLASSES, classOf, shipKind, TOP, FAST, fresh, restore, groupOf, brandOf, passes, active, words };

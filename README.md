@@ -24,6 +24,7 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 ## Pliki
 
 - `server.py`: strona, samoloty, statki, satelity
+- `vessel.py`, `porty.tsv`: skąd i dokąd płynie statek (z historii pozycji i wpisu załogi) oraz jego zdjęcie z Wikimedia Commons
 - `city.py`: komunikacja miejska (GTFS i GTFS-Realtime)
 - `rail.py`: pociągi i autokary z [Transitous](https://transitous.org/sources/); pozycja jest liczona z trasy i opóźnienia, nie z GPS
 - `extra.py`, `extra2.py`: pozostałe warstwy
@@ -36,10 +37,11 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 node --test tests/filters.test.js tests/ikony.test.js
 python3 tests/test_city.py
 python3 tests/test_rail.py
+python3 tests/test_vessel.py
 ```
 
 ## Dane i licencje
 
 Kod jest na licencji MIT. Dane należą do ich źródeł i mają własne warunki, część z nich pozwala tylko na użytek niekomercyjny. Źródła włączonych warstw są zawsze podpisane na dole mapy.
 
-Dołączone biblioteki i dane: MapLibre GL JS (BSD-3), Astronomy Engine (MIT), satellite.js (MIT), QR Code Generator (MIT, Kazuhiko Arase), krój Barlow (OFL 1.1), gwiazdy z d3-celestial (BSD-3), kontury z Natural Earth (domena publiczna). Teksty licencji są w folderze `licencje` albo na początku plików.
+Dołączone biblioteki i dane: MapLibre GL JS (BSD-3), Astronomy Engine (MIT), satellite.js (MIT), QR Code Generator (MIT, Kazuhiko Arase), krój Barlow (OFL 1.1), porty z UN/LOCODE (PDDL), gwiazdy z d3-celestial (BSD-3), kontury z Natural Earth (domena publiczna). Teksty licencji są w folderze `licencje` albo na początku plików.

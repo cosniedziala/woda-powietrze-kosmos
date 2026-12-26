@@ -47,7 +47,7 @@ WPKL.push(
   { id: 'radio', group: 'Okolica', name: 'Radio', every: 7200, credit: `Radio: ${link('https://www.radio-browser.info', 'Radio Browser')}`,
     color: p => '#ff9fc2',
     draw(g, p, x, y, z) { g.translate(x, y); const k = z > 8 ? 1 : .6; g.scale(k, k); WPKI.draw(g, 'tower', this.color(p)); return { r: 11, show: z > 7 }; } },
-  { id: 'iss', group: 'Ciekawostki', name: 'Stacja kosmiczna', every: 1800, home: true, stamp: '', credit: `Przeloty ISS: ${link('https://starport.im', 'Starport')}`,
+  { id: 'iss', group: 'Kosmos', name: 'Przeloty ISS nad Tobą', every: 1800, home: true, stamp: '', credit: `Przeloty ISS: ${link('https://starport.im', 'Starport')}`,
     color: p => '#ffe9a8',
     draw(g, p, x, y, z) { g.translate(x, y - 24); g.scale(1.3, 1.3); WPKI.draw(g, 'station', this.color(p)); return { r: 16, show: true }; } },
   { id: 'gps', group: 'Ciekawostki', name: 'Zakłócenia GPS', every: 600, whole: true, area: true, credit: `GPS: ${link('https://starport.im', 'Starport')}, contains information from ${link('https://adsb.lol', 'adsb.lol')} (${link('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL')})`,
@@ -55,7 +55,7 @@ WPKL.push(
   { id: 'fire', group: 'Ciekawostki', name: 'Pożary z satelity', every: 600, stamp: 'Widziane ', credit: `Pożary: Source: ${link('https://kanari.io', 'kanari.io')} (CC BY 4.0)`,
     color: p => '#ff7a4d',
     draw(g, p, x, y, z) { const r = Math.min(12, 5 + Math.sqrt(p.val) / 3); g.translate(x, y); g.scale(r / 11, r / 11); WPKI.draw(g, 'flame', this.color(p)); return { r, show: z > 7 }; } },
-  { id: 'rocket', group: 'Ciekawostki', name: 'Starty rakiet', every: 900, whole: true, stamp: '', credit: `Rakiety: ${link('https://thespacedevs.com', 'The Space Devs')}`,
+  { id: 'rocket', group: 'Kosmos', name: 'Starty rakiet', every: 900, whole: true, stamp: '', credit: `Rakiety: ${link('https://thespacedevs.com', 'The Space Devs')}`,
     color: p => '#ff8a5c',
     draw(g, p, x, y, z) { g.translate(x, y); g.scale(1.1, 1.1); WPKI.draw(g, 'rocket', this.color(p)); return { r: 12, show: z > 3 }; } },
 );

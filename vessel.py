@@ -55,7 +55,8 @@ def goal(text):
     if not text:
         return None
     stops = []
-    for part in re.split(r"\s*(?:>+|=>|->|/|-| TO )\s*", text.upper()):
+    main = re.split(r" VIA ", text.upper())[0]
+    for part in re.split(r"\s*(?:>+|=>|->|/|-| TO )\s*", main):
         code = re.sub(r"[ .]", "", part)
         p = load().get(code) if re.fullmatch(r"[A-Z]{2}[A-Z2-9]{3}", code) else None
         # „HAMBU” to nie kod, a pięcioliterowa nazwa portu może wyglądać jak kod innego kraju
@@ -64,7 +65,7 @@ def goal(text):
             break
         stops.append({"code": code, "name": p[0], "lat": p[1], "lon": p[2]})
     if not stops:
-        same = [(c, p) for c, p in ports.items() if plain(p[0]) == plain(text) and p[1] is not None]
+        same = [(c, p) for c, p in ports.items() if plain(p[0]) == plain(main) and p[1] is not None]
         same.sort(key=lambda x: -x[1][3])
         if same and all(km(*same[0][1][1:3], *p[1:3]) < 60 or same[0][1][3] - p[3] > 1 for c, p in same):       # nazwa bez dwóch znaczeń
             c, p = same[0]
@@ -141,6 +142,6 @@ def photo(imo, name, get):
         if i.get("mime") != "image/jpeg" or not licence or i["width"] < i["height"]:
             continue
         who = html.unescape(re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", ""))).strip()
-        found.append((want not in plain(x["title"]), x["title"], {"src": i["thumburl"], "w": i["thumbwidth"], "h": i["thumbheight"],
+        found.append((want not in plain(x["title"]), x["title"], {"src": i["thumburl"].split("?")[0], "w": i["thumbwidth"], "h": i["thumbheight"],
                       "link": i["descriptionurl"], "by": re.sub(r"\s+", " ", who)[:60] or "autor nieznany", "licence": licence}))
     return (min(found, key=lambda f: f[:2])[2] if found else {}), ok

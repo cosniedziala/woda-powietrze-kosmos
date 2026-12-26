@@ -24,12 +24,17 @@ function part(id, title, ...kids) {    // na małym ekranie filtry są zwinięte
   d.ontoggle = () => { shut.delete('-' + id); shut.delete('+' + id); shut.add((d.open ? '+' : '-') + id); };
   return d;
 }
-const GROUPS = [['Na żywo', ['air', 'sea', 'city', 'rail']], ['Pogoda', ['rain', 'temp', 'warn']], ['Okolica', ['bike', 'river', 'smog']], ['Ciekawostki', ['sonde', 'quake', 'nature']]];
+const GROUPS = [['Na żywo', ['air', 'sea', 'city', 'rail']], ['Pogoda', ['rain', 'temp', 'warn']], ['Okolica', ['bike', 'river', 'smog']], ['Ciekawostki', ['sonde', 'quake', 'nature']], ['Kosmos', ['orbit', 'stars']]];
 for (const [title, id] of app.groups) { const g = GROUPS.find(x => x[0] === title); g ? g[1].push(id) : GROUPS.push([title, [id]]); }
 const m = n => WPK.num(n) + ' m', v = n => WPK.num(n) + ' km/h';
 
 function build() {
   const f = app.filters(), on = app.layers(), top = body.scrollTop, out = [];
+  const pick = app.selected();
+  if (pick) {
+    const h = el('h2', { className: 'sel' }, 'Wybrany: ' + pick.name); h.insertAdjacentHTML('afterbegin', WPKI.svg(...pick.sign));
+    out.push(h, chips(chip('Ukryj ten', false, pick.hide), ...pick.group ? [chip('Ukryj: ' + pick.group, false, pick.hideGroup), chip('Pokaż tylko: ' + pick.group, false, () => { pick.onlyGroup(); build(); })] : []));
+  }
   for (const [title, list] of GROUPS) {
     const n = list.filter(L => on[L]).length, live = title === GROUPS[0][0];
     out.push(part('g:' + title, title + (n && !live ? `, włączone: ${n}` : ''), chips(...list.map(L => chip(app.nameOf(L), !!on[L], () => { app.setLayer(L, !on[L]); build(); }, undefined, WPKI.LAYER[L])))));
@@ -52,6 +57,8 @@ function build() {
     chips(...app.trains.map(([k, name, color, icon]) => chip(name, !f.rail.off.includes(k), () => { toggle(f.rail.off, k); redo(); }, color, icon))),
     chips(chip('Tylko spóźnione o 5 minut i więcej', f.rail.late, () => { f.rail.late = !f.rail.late; redo(); })),
     entry('Nazwa lub najbliższa stacja', f.rail.text, 'np. IC, Gniezno', x => f.rail.text = x)));
+  if (on.orbit) out.push(part('orbit', 'Filtry satelitów', chips(...[['station', 'Stacje i teleskop', 'station'], ['sat', 'Satelity', 'sat'], ['stage', 'Człony rakiet', 'stage']].map(([k, name, icon]) => chip(name, !f.orbit.off.includes(k), () => { toggle(f.orbit.off, k); redo(); }, undefined, icon)))));
+  if (on.stars) out.push(el('p', { className: 'hint' }, 'Gwiazdy i planety widać na radarze: środek to niebo nad głową, brzeg to horyzont. Na mapie ta warstwa pokazuje, gdzie jest noc.'));
   const rest = [on.ski && chip('Tylko czynne stoki', f.ski.open, () => { f.ski.open = !f.ski.open; redo(); }),
     on.river && chip('Tylko rzeki powyżej stanu ostrzegawczego', f.river.hot, () => { f.river.hot = !f.river.hot; redo(); }),
     on.bike && chip('Tylko stacje z rowerami', f.bike.full, () => { f.bike.full = !f.bike.full; redo(); })].filter(Boolean);
