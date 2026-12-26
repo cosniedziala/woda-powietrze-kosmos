@@ -578,11 +578,19 @@ function qr(url, label = 'Bilety na telefonie') {            // na gadżecie bil
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (c.isDark(y, x)) d += `M${x + 3} ${y + 3}h1v1h-1z`;
   $('qr').innerHTML = `<svg viewBox="0 0 ${n + 6} ${n + 6}" shape-rendering="crispEdges" role="img" aria-label="Kod QR"><path d="${d}"/></svg>${label}`;
 }
+const PHASE = { scheduled: 'Planowy', boarding: 'Wejście na pokład', departed: 'Odleciał', en_route: 'W powietrzu', landed: 'Wylądował', arrived: 'Na miejscu', cancelled: 'Odwołany', diverted: 'Leci na inne lotnisko', redirected: 'Przekierowany' };
+function facts(plan) {        // szczegóły z rozkładu; pokazujemy tylko to, co podała linia
+  const place = s => s && [s.terminal && 'terminal ' + s.terminal, s.gate && 'bramka ' + s.gate, s.belt && 'bagaż: taśma ' + s.belt].filter(Boolean).join(', ');
+  const late = plan.late > 0 ? `opóźnienie ${plan.late} min` : plan.late < 0 ? `${-plan.late} min przed czasem` : plan.late === 0 ? 'o czasie' : '';
+  const rows = plan.number ? [['Status', [PHASE[plan.phase] || plan.status, late].filter(Boolean).join(', ')], ['Odlot', place(plan.from)], ['Przylot', place(plan.to)], ['Samolot', [plan.plane, plan.tail].filter(Boolean).join(', ')]].filter(r => r[1]) : [];
+  $('fly').hidden = !rows.length;
+  $('fly').replaceChildren(...rows.flatMap(([a, b]) => [['dt', a], ['dd', b]].map(([t, x]) => { const e = document.createElement(t); e.textContent = x; return e; })));
+}
 function trip(p) {            // część karty z trasą
   const f = flights.get(p.id + p.call) || {}, r = f.route, line = lineOf(p);
   $('route').hidden = !r; $('links').hidden = !line;
   let info = f.wait ? 'Sprawdzam trasę' : '';
-  const plan = f.plan || {};
+  const plan = f.plan || {}; facts(plan);
   $('plan').hidden = !(r && f.timetable && (!f.plan || plan.wait)); $('plan').disabled = !!plan.wait; $('plan').textContent = plan.wait ? 'Sprawdzam rozkład' : 'Pokaż godziny z rozkładu';
   $('op').textContent = plan.departure ? 'plan ' + clock(plan.departure) : ''; $('dp').textContent = plan.arrival ? 'plan ' + clock(plan.arrival) : ''; $('nr').textContent = plan.number || '';
   if (r) {
@@ -594,7 +602,7 @@ function trip(p) {            // część karty z trasą
     $('ot').textContent = f.takeoff ? 'start ' + clock(f.takeoff * 1000) : 'start nieznany';
     $('dt').textContent = plan.expected ? 'ok. ' + clock(plan.expected) : eta ? 'ok. ' + clock(round5(eta.at)) : '';
     info = plan.error || (plan.number
-      ? [plan.expected ? 'Przylot według linii.' : 'Przylot „ok.” to szacunek.', plan.terminal && `Terminal ${plan.terminal}.`, plan.gate && `Wyjście ${plan.gate}.`, 'Godziny w Twoim czasie.'].filter(Boolean).join(' ')
+      ? [plan.expected ? 'Przylot według linii.' : 'Przylot „ok.” to szacunek.', 'Godziny w Twoim czasie.'].filter(Boolean).join(' ')
       : 'Lądowanie to szacunek, nie rozkład. Godziny w Twoim czasie.');
   } else if (!f.wait) {
     info = f.failed ? 'Nie udało się sprawdzić trasy' : 'Trasa nieznana' + (f.takeoff ? `, start o ${clock(f.takeoff * 1000)}` : '');
@@ -850,7 +858,7 @@ function card() {
   if (WPK.space?.picked()) { $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
   const p = find(picked); $('card').hidden = !p; if (!p) { follow = false; return; }
   badge(...signOf(p)); mapsAt(where(p));
-  $('route').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
+  $('route').hidden = $('fly').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
   $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
   if (p.L === 'sea') return seaCard(p); if (p.L === 'city') return cityCard(p); if (p.L === 'rail') return railCard(p); if (p.L !== 'air') return pointCard(p);
   $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
@@ -916,6 +924,7 @@ WPK.app = {
     return { name: labelOf(p), sign: signOf(p), hide: () => hide({ L: p.L, id: p.id, label: labelOf(p) }), group: group && groupName(p),
       hideGroup: () => hide({ L: p.L, group, label: groupName(p) }), onlyGroup: () => { rules.only[p.L] = { group, label: groupName(p) }; saveRules(); } };
   },
+  keysChanged: () => { flights.clear(); card(); },
   changed: saveRules, reset() { rules = WPKF.fresh(); saveRules(); },
   search(words) {
     const w = words.trim().toLowerCase(); if (!w) return [];

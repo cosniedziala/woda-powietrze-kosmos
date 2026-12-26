@@ -80,6 +80,7 @@ const row = (label, back) => el('div', { className: 'row' }, el('span', {}, labe
 function mark() { const n = F.active(app.filters()); $('fcount').textContent = n || ''; $('fcount').hidden = !n; if ($('wipe')) $('wipe').hidden = !n; }
 
 function open(yes) {
+  if (yes) WPK.settings?.close();
   box.hidden = !yes; $('layers').setAttribute('aria-expanded', yes); document.body.classList.toggle('paneled', yes);
   if (yes) { $('place').hidden = true; build(); }
 }

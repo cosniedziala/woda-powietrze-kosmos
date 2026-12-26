@@ -19,12 +19,14 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 | `PORT`, `HOST` | adres serwera |
 | `KONTAKT` | adres strony lub repozytorium w nagłówku User-Agent, proszą o niego niektóre źródła |
 | `STATE_DIRECTORY` | folder na rozkłady i zapamiętane dane |
-| `FLIGHTBYTE_KEY` | klucz FlightByte, dodaje godziny z rozkładu lotów |
+| `WLASCICIEL` | adresy osób, które mogą zapisywać klucze w Ustawieniach, po przecinku; serwer rozpoznaje je po nagłówku `X-User` z bramki logowania. `*` pozwala każdemu, więc używaj go tylko w domu. Bez tej zmiennej zapis jest wyłączony |
+| `FLIGHTBYTE_KEY` | klucz FlightByte, jeśli nie chcesz go wpisywać w Ustawieniach |
 
 ## Pliki
 
 - `server.py`: strona, samoloty, statki, satelity
 - `vessel.py`, `porty.tsv`: skąd i dokąd płynie statek (z historii pozycji i wpisu załogi) oraz jego zdjęcie z Wikimedia Commons
+- `klucze.py`, `static/ustawienia-panel.js`: Ustawienia, czyli lista źródeł i klucze do nich; klucze są w `STATE_DIRECTORY/klucze.json`, poza repozytorium
 - `city.py`: komunikacja miejska (GTFS i GTFS-Realtime)
 - `rail.py`: pociągi i autokary z [Transitous](https://transitous.org/sources/); pozycja jest liczona z trasy i opóźnienia, nie z GPS
 - `extra.py`, `extra2.py`: pozostałe warstwy
@@ -38,6 +40,8 @@ node --test tests/filters.test.js tests/ikony.test.js
 python3 tests/test_city.py
 python3 tests/test_rail.py
 python3 tests/test_vessel.py
+python3 tests/test_schedule.py
+python3 tests/test_klucze.py
 ```
 
 ## Dane i licencje

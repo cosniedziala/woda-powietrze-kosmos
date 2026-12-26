@@ -7,7 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import city, extra, rail, vessel
+import city, extra, klucze, rail, vessel
 try:                        # kolejne warstwy z osobnego pliku, opcjonalnie
     import extra2
     extra.FEEDS.update(getattr(extra2, "FEEDS", {}))
@@ -200,10 +200,9 @@ def takeoff(icao):
 
 
 # ---------- godziny z rozkładu (FlightByte, wymaga klucza) ----------
-# Klucz tylko w zmiennej środowiskowej FLIGHTBYTE_KEY, nigdy w kodzie ani w odpowiedziach.
+# Klucz z zakładki „Ustawienia” (klucze.py) albo ze zmiennej FLIGHTBYTE_KEY, nigdy w kodzie ani w odpowiedziach.
 # FlightByte szuka po numerze lotu, a samolot nadaje znak radiowy. Pytamy więc tylko
 # o znaki z samymi cyframi (KLC1341 -> KL1341) i tylko gdy znamy trasę do porównania.
-FB_KEY = os.environ.get("FLIGHTBYTE_KEY", "").strip()
 FB_DAY, FB_MONTH = 6, 110        # darmowy plan: 120 zapytań miesięcznie
 FB_FILE = os.path.join(os.environ.get("STATE_DIRECTORY", "/tmp"), "flightbyte.json")
 fb_lock = threading.Lock()
@@ -243,10 +242,50 @@ def spend():
         return True
 
 
+def fb_used():
+    try:
+        with open(FB_FILE) as f:
+            used = json.load(f)
+    except (OSError, ValueError):
+        used = {}
+    month = time.strftime("%Y-%m", time.gmtime())
+    return f"Sprawdzenia w tym miesiącu: {sum(n for k, n in used.items() if k[:7] == month)} z {FB_MONTH}"
+
+
+def fb_check(key):
+    """Lista obserwowanych lotów nie szuka żadnego lotu, a zły klucz dostaje na niej 401."""
+    try:
+        req = urllib.request.Request("https://api.flightbyte.dev/v1/subscriptions",
+                                     headers={"x-api-key": key, "User-Agent": AGENT, "Accept": "application/json"})
+        urllib.request.urlopen(req, timeout=12).close()
+    except urllib.error.HTTPError as e:
+        print("FlightByte, sprawdzenie klucza: HTTP", e.code)
+        if e.code == 401:
+            raise klucze.Bad("FlightByte nie przyjmuje tego klucza, nic nie zapisałem")
+    except Exception as e:
+        print("FlightByte, sprawdzenie klucza:", type(e).__name__)
+
+
+def timetable(d):
+    """Z odpowiedzi FlightByte zostawia to, co pokazuje karta. Pola, których linia nie podała, są puste."""
+    dep, arr, status, plane = d["departure"], d["arrival"], d.get("status") or {}, d.get("equipment") or {}
+    utc = lambda side, k: ((side.get("times") or {}).get(k) or {}).get("utc")
+    text = lambda v: str(v).strip()[:60] or None if isinstance(v, (str, int)) and not isinstance(v, bool) else None
+    late = arr.get("delayMinutes")
+    return {"departure": utc(dep, "scheduledGate"), "arrival": utc(arr, "scheduledGate"),
+            "expected": utc(arr, "actualGate") or utc(arr, "estimatedGate"),
+            "phase": text(status.get("phase")), "status": text(status.get("label")),
+            "late": round(late) if isinstance(late, (int, float)) and not isinstance(late, bool) else None,
+            "from": {"terminal": text(dep.get("terminal")), "gate": text(dep.get("gate"))},
+            "to": {"terminal": text(arr.get("terminal")), "gate": text(arr.get("gate")), "belt": text(arr.get("baggage"))},
+            "plane": text(plane.get("name")) or text(plane.get("iata")), "tail": text(plane.get("tailNumber"))}
+
+
 def schedule(call, icao, lat, lon, track):
     found = flight(call, icao, lat, lon, track)
     nr, r = number(call), found["route"]
-    if not (FB_KEY and nr and r and r["from"]["iata"] and r["to"]["iata"]):
+    fb_key = klucze.get("flightbyte")
+    if not (fb_key and nr and r and r["from"]["iata"] and r["to"]["iata"]):
         return {"error": "Nie da się ustalić numeru tego lotu"}
     # data wylotu w miejscu startu, w przybliżeniu z długości geograficznej
     left = found["takeoff"] or time.time() - km(r["from"]["lat"], r["from"]["lon"], lat, lon) / 780 * 3600
@@ -257,7 +296,7 @@ def schedule(call, icao, lat, lon, track):
             return {"error": "Limit sprawdzeń rozkładu na dziś się skończył"}, False
         url = f"https://api.flightbyte.dev/v1/flights/{nr[0]}/{nr[1]}/{date}?origin={r['from']['iata']}&destination={r['to']['iata']}"
         try:
-            req = urllib.request.Request(url, headers={"x-api-key": FB_KEY, "User-Agent": AGENT, "Accept": "application/json"})
+            req = urllib.request.Request(url, headers={"x-api-key": fb_key, "User-Agent": AGENT, "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=12) as res:
                 d = json.loads(res.read())
         except urllib.error.HTTPError as e:
@@ -269,12 +308,9 @@ def schedule(call, icao, lat, lon, track):
             print("FlightByte", type(e).__name__)
             return {"error": "FlightByte nie odpowiada"}, False
         try:
-            dep, arr = d["departure"], d["arrival"]
-            if (dep["airport"]["iata"], arr["airport"]["iata"]) != (r["from"]["iata"], r["to"]["iata"]):
+            if (d["departure"]["airport"]["iata"], d["arrival"]["airport"]["iata"]) != (r["from"]["iata"], r["to"]["iata"]):
                 return {"error": "Rozkład nie pasuje do tej trasy"}, True
-            utc = lambda side, k: ((side.get("times") or {}).get(k) or {}).get("utc")
-            return {"number": nr[0] + " " + nr[1], "departure": utc(dep, "scheduledGate"), "arrival": utc(arr, "scheduledGate"),
-                    "expected": utc(arr, "estimatedGate"), "gate": arr.get("gate"), "terminal": arr.get("terminal")}, True
+            return {"number": nr[0] + " " + nr[1], **timetable(d)}, True
         except (KeyError, TypeError, AttributeError):
             print("FlightByte: nieznany format odpowiedzi")
             return {"error": "Nie rozumiem odpowiedzi FlightByte"}, False
@@ -294,7 +330,7 @@ def flight(call, icao, lat, lon, track):
             route = r
             break
     return {"route": route, "takeoff": start and start["time"],
-            "timetable": bool(FB_KEY and route and number(call))}
+            "timetable": bool(route and number(call) and klucze.get("flightbyte"))}
 
 
 # ---------- statki: Open Waters AIS ----------
@@ -452,10 +488,35 @@ def orbits():
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def do_POST(self):          # jedyny zapis: klucze do źródeł
+        if urlparse(self.path).path != "/api/keys":
+            return self.reply(404, {"error": "Nie ma takiego adresu"})
+        # JSON z tej samej strony: obca strona nie wyśle go bez zgody serwera
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json" or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            return self.reply(403, {"error": "Zapis tylko z tej strony"})
+        user = self.headers.get("X-User")
+        if not klucze.owner(user):
+            return self.reply(403, {"error": "Klucze może zmieniać tylko właściciel strony"})
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            if not 0 < n <= 4000:
+                raise klucze.Bad("Nieprawidłowe dane")
+            klucze.save(json.loads(self.rfile.read(n)), {"flightbyte": fb_check})
+        except klucze.Bad as e:
+            return self.reply(400, {"error": str(e)})
+        except ValueError:
+            return self.reply(400, {"error": "Nieprawidłowe dane"})
+        except Exception as e:
+            print("klucze", type(e).__name__)
+            return self.reply(500, {"error": "Nie udało się zapisać klucza"})
+        self.reply(200, klucze.listing(user, {"flightbyte": fb_used()}))
+
     def do_GET(self):
         u = urlparse(self.path)
         if u.path in ("/api/flight", "/api/schedule"):
             return self.flight(parse_qs(u.query), flight if u.path == "/api/flight" else schedule)
+        if u.path == "/api/sources":
+            return self.safe(lambda: klucze.listing(self.headers.get("X-User"), {"flightbyte": fb_used()}))
         if u.path == "/api/orbits":
             return self.safe(orbits)
         if u.path == "/api/ship":
