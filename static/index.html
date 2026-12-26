@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<title>Woda, powietrze, kosmos</title>
+<meta name="claude:search" content="Prototyp ekranu gadżetu, który pokazuje samoloty, statki, komunikację miejską, pogodę, satelity i planety. Płynna mapa albo radar, dotknięcie samolotu otwiera trasę, godzinę startu, szacowane lądowanie, typ, wysokość i link do biletów. Ciemny ekran na całą powierzchnię, podobny do Flightradar24. W tej wersji ruch jest symulowany.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=7a">
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(vendor/barlow-latin-ext-400-normal.woff2);unicode-range:U+0100-02FF}
+@font-face{font-family:Barlow;font-weight:400;src:url(vendor/barlow-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+2000-22FF}
+@font-face{font-family:Barlow;font-weight:500;src:url(vendor/barlow-latin-ext-500-normal.woff2);unicode-range:U+0100-02FF}
+@font-face{font-family:Barlow;font-weight:500;src:url(vendor/barlow-latin-500-normal.woff2);unicode-range:U+0000-00FF,U+2000-22FF}
+@font-face{font-family:Barlow;font-weight:600;src:url(vendor/barlow-latin-ext-600-normal.woff2);unicode-range:U+0100-02FF}
+@font-face{font-family:Barlow;font-weight:600;src:url(vendor/barlow-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+2000-22FF}
+@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(vendor/barlow-condensed-latin-ext-600-normal.woff2);unicode-range:U+0100-02FF}
+@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(vendor/barlow-condensed-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+2000-22FF}
+:root{color-scheme:dark;--sea:#0d2b30;--panel:#1b2422;--line:#33413d;--ink:#f3efe6;--dim:#a9b8b2;--hot:#ff8a5c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--sea);color:var(--ink);font:500 16px/1.35 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#map,#sky{position:absolute;inset:0;width:100%;height:100%}
+#map{background:var(--sea)}
+#sky{pointer-events:none}
+.radar #map{visibility:hidden}
+.radar #sky{pointer-events:auto;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0 14px;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--hot);outline-offset:-3px}
+.box{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex}
+.box button+button{border-left:1px solid var(--line)}
+[aria-pressed=true]{background:var(--ink);color:#16201d}
+button:disabled{color:var(--dim);cursor:default}
+#modes{top:12px;left:12px}
+#views{top:12px;right:12px}
+#tools{right:12px;bottom:34px;flex-direction:column}
+#tools button{width:48px;min-height:48px;padding:0;display:grid;place-items:center}
+#tools button+button{border-left:0;border-top:1px solid var(--line)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#state{position:absolute;top:66px;left:14px;font-size:15px;color:var(--ink);text-shadow:0 0 4px #0d1a18,0 0 4px #0d1a18;pointer-events:none}
+#state small{display:block;font-size:14px;color:var(--dim)}
+#state.bad small{color:var(--hot)}
+#card{left:12px;bottom:34px;width:min(360px,calc(100% - 84px));display:block;padding:14px 16px}
+#card[hidden],#place[hidden],#info[hidden]{display:none}
+#info{margin-top:8px!important;font-size:15px;white-space:pre-line}
+#card{max-height:calc(100% - 110px);overflow-y:auto;overscroll-behavior:contain}
+#hush{pointer-events:auto;display:block;margin:6px 0;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-shadow:none}
+#acts #a-play{flex-basis:100%;background:var(--hot);border-color:var(--hot);color:#1d120c;font-weight:600}
+#legend b{font-weight:600}
+#card h1{font:600 34px/1 "Barlow Condensed",Barlow,sans-serif;margin:0 40px 2px 0;overflow-wrap:anywhere}
+#card p{margin:0;color:var(--dim)}
+#card dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:4px 12px;margin:12px 0 10px}
+#card dt{font-size:14px;color:var(--dim)}
+#card dd{margin:0;font-size:19px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+#card dl div{display:flex;flex-direction:column}
+#card #near{color:var(--ink)}
+#route{margin:12px 0 0}#route[hidden],#links[hidden],#links #qr[hidden]{display:none!important}
+#ends{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;gap:0 12px;align-items:center}
+#ends b{font:600 30px/1 "Barlow Condensed",Barlow,sans-serif}
+#ends span{font-size:15px;color:var(--dim);line-height:1.25}
+#ends .r{text-align:right}
+#ends .t{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+#bar{height:4px;border-radius:2px;background:var(--line);position:relative}
+#bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--hot)}
+#bar i::after{content:"";position:absolute;right:-6px;top:-4px;width:12px;height:12px;border-radius:50%;background:var(--hot)}
+#ends .c{align-self:start;text-align:center;font-size:14px}
+#links{display:flex;gap:12px;margin-top:12px;align-items:center}
+#links div{display:grid;gap:8px;flex:1}
+#links a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid #5b6d67;color:var(--ink);text-decoration:none;text-align:center;line-height:1.15}
+#links a.main{background:var(--hot);border-color:var(--hot);color:#1d120c;font-weight:600}
+#links a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#plan{display:block;width:100%;margin-top:10px;border:1px solid #5b6d67;border-radius:8px}#plan[hidden]{display:none}
+#links #qr{display:block;width:112px;flex:none;font-size:13px;color:var(--dim);text-align:center;line-height:1.2}
+#qr svg{width:112px;height:112px;display:block;background:#fff;border-radius:6px;margin-bottom:4px;stroke:none;fill:#000}
+#shut{position:absolute;right:0;top:0;width:48px;height:48px;padding:0;display:grid;place-items:center}
+#place{right:72px;bottom:34px;flex-direction:column;width:210px}
+#place button{text-align:left}
+#place button+button{border-left:0;border-top:1px solid var(--line)}
+[hidden]{display:none!important}
+#card{z-index:2}#place{z-index:3}
+#acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#acts button{flex:1 1 auto;padding:0 10px;font-size:15px;border:1px solid #5b6d67;border-radius:8px}
+#layers{position:relative}
+#fcount{position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--hot);color:#1d120c;font-size:13px;font-weight:600;line-height:18px;text-align:center}
+#panel{z-index:4;top:66px;right:72px;bottom:34px;width:350px;flex-direction:column}
+#panel header{display:flex;border-bottom:1px solid var(--line);flex:none}
+#panel header button{width:48px;min-height:48px;padding:0;display:grid;place-items:center}
+#panel input[type=search],#panel input[type=text]{font:inherit;color:var(--ink);background:#111a18;border:1px solid #5b6d67;border-radius:8px;min-height:44px;padding:0 12px;width:100%;-webkit-user-select:text;user-select:text}
+#panel input[type=search]{flex:1;border:0;border-radius:0;min-height:48px}
+#panel input::placeholder{color:var(--dim)}
+#panel input:focus-visible,#panel summary:focus-visible{outline:2px solid var(--hot);outline-offset:-2px}
+#pbody{overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 16px}
+#panel h2,#panel summary{font-size:15px;font-weight:600;margin:14px 0 8px}
+#panel summary{cursor:pointer;min-height:44px;margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{padding:0 12px;border:1px solid #5b6d67;border-radius:8px;font-size:15px;text-align:left}
+.chip i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;box-shadow:0 0 0 1px #111a18}
+.slide,.entry{display:block;margin:0 0 10px;font-size:15px}
+.slide span{display:flex;justify-content:space-between}.slide output{font-weight:600;font-variant-numeric:tabular-nums}
+.slide input{width:100%;height:32px;margin:0;accent-color:var(--hot)}
+.entry span{display:block;margin-bottom:4px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line)}
+.row span{overflow-wrap:anywhere}.row button{color:#ffb698;flex:none;padding:0 4px}
+#panel .wide{width:100%;margin-top:14px;border:1px solid #5b6d67;border-radius:8px}
+.hint{margin:0 0 10px;font-size:14px;color:var(--dim)}
+#found{overflow-y:auto;flex:none;max-height:50%;border-bottom:1px solid var(--line)}#found .hint{padding:12px 14px 0}
+#found button{display:block;width:100%;text-align:left;padding:7px 14px;border-top:1px solid var(--line)}#found b{font-weight:600;display:block}#found small{font-size:14px;color:var(--dim)}
+#state{max-width:min(420px,calc(100% - 28px))}
+#credit{position:absolute;left:0;right:0;bottom:0;height:26px;padding:3px 12px;font-size:13px;color:#c3cfca;background:#111a18d9;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+#credit a{color:inherit}
+@media(max-width:700px){#panel{left:8px;right:8px;top:auto;bottom:34px;width:auto;max-height:min(72%,560px)}.chips:has(>.chip){display:grid;grid-template-columns:1fr 1fr}.chip{min-height:52px;font-size:16px}.paneled #card,.paneled #tools{visibility:hidden}}
+@media(max-width:560px){#views{top:64px!important}#state{top:64px!important;max-width:calc(100% - 160px)!important}#modes button,#views button{padding:0 9px;font-size:15px}#modes{left:8px}#views{right:8px}#state{left:10px}#tools{right:8px}#card{left:8px;width:calc(100% - 72px);padding:12px}#card dd{font-size:17px}#card dl{gap:4px 8px}}
+</style></head>
+<body>
+<div id="map"></div>
+<canvas id="sky" aria-label="Samoloty, statki albo niebo"></canvas>
+<nav class="box" id="modes" aria-label="Tryb">
+<button id="m-sea" aria-pressed="false">Woda</button><button id="m-air" aria-pressed="true">Powietrze</button><button id="m-city" aria-pressed="false">Miasto</button><button id="m-space" aria-pressed="false">Kosmos</button>
+</nav>
+<div class="box" id="views"><button id="vmap" aria-pressed="true">Mapa</button><button id="vradar" aria-pressed="false">Radar</button></div>
+<div id="state" role="status"><span id="count">Szukam samolotów</span><small id="src"></small><small id="legend"></small><button id="hush" hidden>Zatrzymaj radio</button><small id="wet" hidden>Deszcz</small></div>
+<section class="box" id="card" hidden>
+<button id="shut" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<h1 id="cname"></h1><p id="ctype"></p>
+<dl id="facts"><div><dt id="l1">Wysokość</dt><dd id="calt"></dd></div><div><dt id="l2">Prędkość</dt><dd id="cspd"></dd></div><div><dt id="l3">Od Ciebie</dt><dd id="cdist"></dd></div></dl>
+<p id="near"></p>
+<div id="route" hidden><div id="ends">
+<b id="oi"></b><div id="bar"><i></i></div><b id="di" class="r"></b>
+<span id="oc"></span><span class="c" id="left"></span><span id="dc" class="r"></span>
+<span id="ot" class="t"></span><span></span><span id="dt" class="t r"></span>
+<span id="op"></span><span class="c" id="nr"></span><span id="dp" class="r"></span>
+</div></div>
+<p id="info" hidden></p>
+<button id="plan" hidden>Pokaż godziny z rozkładu</button>
+<div id="links" hidden><div><a class="main" id="buy" target="_blank" rel="noopener"></a><a id="cmp" target="_blank" rel="noopener"></a></div><div id="qr" hidden></div></div>
+<div id="acts"><button id="a-play" hidden>Włącz radio</button><button id="a-follow" aria-pressed="false">Podążaj</button><button id="a-hide">Ukryj ten</button><button id="a-more">Ukryj takie</button><button id="a-only">Pokaż tylko takie</button></div>
+</section>
+<aside class="box" id="panel" aria-label="Warstwy i filtry" hidden>
+<header><input id="find" type="search" placeholder="Szukaj: lot, statek, pociąg, linia" aria-label="Szukaj" autocomplete="off" spellcheck="false"><button id="pshut" aria-label="Zamknij panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+<div id="found" hidden></div><div id="pbody"></div>
+</aside>
+<div class="box" id="place" hidden></div>
+<div class="box" id="tools">
+<button id="layers" aria-label="Warstwy i filtry" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></svg><span id="fcount" hidden></span></button>
+<button id="plus" aria-label="Przybliż"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<button id="minus" aria-label="Oddal"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="fit" aria-label="Pokaż najbliższe samoloty"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2"/></svg></button>
+<button id="auto" aria-label="Zmieniaj tryby co 30 sekund" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0114-4l2 2M20 4v5h-5M20 13a8 8 0 01-14 4l-2-2M4 20v-5h5"/></svg></button>
+<button id="pin" aria-label="Zmień miejsce" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/></svg></button>
+</div>
+<div id="credit"></div>
+<script src="vendor/maplibre-gl.js?v=7a"></script>
+<script src="vendor/qrcode.js?v=7a"></script>
+<script src="ustawienia.js?v=7a"></script>
+<script src="filters.js?v=7a"></script>
+<script src="warstwy2.js?v=7a"></script>
+<script src="app.js?v=7a"></script>
+<script src="panel.js?v=7a"></script>
+</body></html>
