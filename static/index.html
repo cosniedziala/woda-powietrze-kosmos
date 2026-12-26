@@ -3,7 +3,7 @@
 <title>Woda, powietrze, kosmos</title>
 <meta name="claude:search" content="Prototyp ekranu gadżetu, który pokazuje samoloty, statki, komunikację miejską, pogodę, satelity i planety. Płynna mapa albo radar, dotknięcie samolotu otwiera trasę, godzinę startu, szacowane lądowanie, typ, wysokość i link do biletów. Ciemny ekran na całą powierzchnię, podobny do Flightradar24. W tej wersji ruch jest symulowany.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=7a">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=8a">
 <style>
 @font-face{font-family:Barlow;font-weight:400;src:url(vendor/barlow-latin-ext-400-normal.woff2);unicode-range:U+0100-02FF}
 @font-face{font-family:Barlow;font-weight:400;src:url(vendor/barlow-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+2000-22FF}
@@ -44,6 +44,10 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #acts #a-play{flex-basis:100%;background:var(--hot);border-color:var(--hot);color:#1d120c;font-weight:600}
 #legend b{font-weight:600}
 #card h1{font:600 34px/1 "Barlow Condensed",Barlow,sans-serif;margin:0 40px 2px 0;overflow-wrap:anywhere}
+#card h1{display:flex;gap:8px;align-items:center}#cname{min-width:0}#cicon{flex:none;width:40px;height:40px;margin-left:-4px}#cicon svg{width:40px;height:40px;display:block}
+#a-map{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin-top:12px;border:1px solid #5b6d67;border-radius:8px;color:var(--ink);text-decoration:none}#a-map:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.ik{stroke:none;vertical-align:middle}.chip:has(.ik){display:flex;align-items:center;line-height:1.15}.chip .ik{flex:none;width:24px;height:24px;margin:-4px 5px -4px -5px}#legend .ik{width:18px;height:18px;margin-right:1px}#legend b{white-space:nowrap;margin-right:4px}#found .ik{width:28px;height:28px;float:left;margin:6px 10px 0 -4px}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:8px 0 12px;font-size:14px;line-height:1.2}.keys span{display:flex;align-items:center;gap:6px}.keys .ik{width:28px;height:28px;flex:none}
 #card p{margin:0;color:var(--dim)}
 #card dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:4px 12px;margin:12px 0 10px}
 #card dt{font-size:14px;color:var(--dim)}
@@ -117,7 +121,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <div id="state" role="status"><span id="count">Szukam samolotów</span><small id="src"></small><small id="legend"></small><button id="hush" hidden>Zatrzymaj radio</button><small id="wet" hidden>Deszcz</small></div>
 <section class="box" id="card" hidden>
 <button id="shut" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-<h1 id="cname"></h1><p id="ctype"></p>
+<h1><span id="cicon"></span><span id="cname"></span></h1><p id="ctype"></p>
 <dl id="facts"><div><dt id="l1">Wysokość</dt><dd id="calt"></dd></div><div><dt id="l2">Prędkość</dt><dd id="cspd"></dd></div><div><dt id="l3">Od Ciebie</dt><dd id="cdist"></dd></div></dl>
 <p id="near"></p>
 <div id="route" hidden><div id="ends">
@@ -129,6 +133,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <p id="info" hidden></p>
 <button id="plan" hidden>Pokaż godziny z rozkładu</button>
 <div id="links" hidden><div><a class="main" id="buy" target="_blank" rel="noopener"></a><a id="cmp" target="_blank" rel="noopener"></a></div><div id="qr" hidden></div></div>
+<a id="a-map" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/></svg>Otwórz w Google Maps</a>
 <div id="acts"><button id="a-play" hidden>Włącz radio</button><button id="a-follow" aria-pressed="false">Podążaj</button><button id="a-hide">Ukryj ten</button><button id="a-more">Ukryj takie</button><button id="a-only">Pokaż tylko takie</button></div>
 </section>
 <aside class="box" id="panel" aria-label="Warstwy i filtry" hidden>
@@ -145,11 +150,12 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <button id="pin" aria-label="Zmień miejsce" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/></svg></button>
 </div>
 <div id="credit"></div>
-<script src="vendor/maplibre-gl.js?v=7a"></script>
-<script src="vendor/qrcode.js?v=7a"></script>
-<script src="ustawienia.js?v=7a"></script>
-<script src="filters.js?v=7a"></script>
-<script src="warstwy2.js?v=7a"></script>
-<script src="app.js?v=7a"></script>
-<script src="panel.js?v=7a"></script>
+<script src="vendor/maplibre-gl.js?v=8a"></script>
+<script src="vendor/qrcode.js?v=8a"></script>
+<script src="ustawienia.js?v=8a"></script>
+<script src="ikony.js?v=8a"></script>
+<script src="filters.js?v=8a"></script>
+<script src="warstwy2.js?v=8a"></script>
+<script src="app.js?v=8a"></script>
+<script src="panel.js?v=8a"></script>
 </body></html>

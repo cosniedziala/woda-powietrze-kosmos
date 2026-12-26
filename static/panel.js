@@ -3,9 +3,9 @@
 const { $, app } = WPK, F = WPKF, box = $('panel'), body = $('pbody');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const toggle = (list, x) => { const i = list.indexOf(x); i < 0 ? list.push(x) : list.splice(i, 1); };
-function chip(text, isOn, tap, color) {
+function chip(text, isOn, tap, color, icon) {
   const b = el('button', { className: 'chip', type: 'button', onclick: tap }, text); b.setAttribute('aria-pressed', isOn);
-  if (color) { const i = el('i'); i.style.background = color; b.prepend(i); } return b;
+  if (icon) b.insertAdjacentHTML('afterbegin', WPKI.svg(icon, color)); else if (color) { const i = el('i'); i.style.background = color; b.prepend(i); } return b;
 }
 const chips = (...x) => el('div', { className: 'chips' }, ...x);
 const redo = () => { app.changed(); build(); };
@@ -32,24 +32,24 @@ function build() {
   const f = app.filters(), on = app.layers(), top = body.scrollTop, out = [];
   for (const [title, list] of GROUPS) {
     const n = list.filter(L => on[L]).length, live = title === GROUPS[0][0];
-    out.push(part('g:' + title, title + (n && !live ? `, włączone: ${n}` : ''), chips(...list.map(L => chip(app.nameOf(L), !!on[L], () => { app.setLayer(L, !on[L]); build(); })))));
+    out.push(part('g:' + title, title + (n && !live ? `, włączone: ${n}` : ''), chips(...list.map(L => chip(app.nameOf(L), !!on[L], () => { app.setLayer(L, !on[L]); build(); }, undefined, WPKI.LAYER[L])))));
     if (live || n) if (!shut.has('-g:' + title)) out.at(-1).open = true;
   }
   if (on.rain) out.push(el('p', { className: 'hint' }, 'Deszcz widać na mapie, nie na radarze. Obraz z ostatniej godziny.'));
   if (on.air) out.push(part('air', 'Filtry samolotów',
-    chips(...F.CLASSES.map(([k, name]) => chip(name, !f.air.off.includes(k), () => { toggle(f.air.off, k); redo(); }))),
+    chips(...F.CLASSES.map(([k, name]) => chip(name, !f.air.off.includes(k), () => { toggle(f.air.off, k); redo(); }, undefined, { big: 'jet', small: 'light', heli: 'heli', mil: 'fighter', other: 'balloon' }[k]))),
     slider('Wysokość od', f.air.lo, 0, F.TOP, 250, m, x => f.air.lo = x), slider('Wysokość do', f.air.hi, 0, F.TOP, 250, x => x >= F.TOP ? 'bez limitu' : m(x), x => f.air.hi = x),
     slider('Prędkość od', f.air.slow, 0, F.FAST, 25, v, x => f.air.slow = x), slider('Prędkość do', f.air.fast, 0, F.FAST, 25, x => x >= F.FAST ? 'bez limitu' : v(x), x => f.air.fast = x),
     entry('Linia lotnicza', f.air.line, 'np. LOT, Ryanair', x => f.air.line = x)));
   if (on.sea) out.push(part('sea', 'Filtry statków',
-    chips(...app.shipKinds.map(([k, name, color]) => chip(name, !f.sea.off.includes(k), () => { toggle(f.sea.off, k); redo(); }, color))),
+    chips(...app.shipKinds.map(([k, name, color, icon]) => chip(name, !f.sea.off.includes(k), () => { toggle(f.sea.off, k); redo(); }, color, icon))),
     chips(...[['all', 'Wszystkie'], ['go', 'Tylko płynące'], ['stop', 'Tylko stojące']].map(([k, name]) => chip(name, f.sea.move === k, () => { f.sea.move = k; redo(); })))));
   if (on.city) out.push(part('city', 'Filtry komunikacji',
-    chips(...app.rides.map(([k, name, color]) => chip(name, !f.city.offType.includes(k), () => { toggle(f.city.offType, k); redo(); }, color))),
+    chips(...app.rides.map(([k, name, color, icon]) => chip(name, !f.city.offType.includes(k), () => { toggle(f.city.offType, k); redo(); }, color, icon))),
     entry('Numery linii', f.city.lines, 'np. 5, 16, 190', x => f.city.lines = x),
     chips(...app.towns.map(t => chip(t.name, !f.city.offCity.includes(t.id), () => { toggle(f.city.offCity, t.id); redo(); })))));
   if (on.rail) out.push(part('rail', 'Filtry pociągów i autokarów',
-    chips(...app.trains.map(([k, name, color]) => chip(name, !f.rail.off.includes(k), () => { toggle(f.rail.off, k); redo(); }, color))),
+    chips(...app.trains.map(([k, name, color, icon]) => chip(name, !f.rail.off.includes(k), () => { toggle(f.rail.off, k); redo(); }, color, icon))),
     chips(chip('Tylko spóźnione o 5 minut i więcej', f.rail.late, () => { f.rail.late = !f.rail.late; redo(); })),
     entry('Nazwa lub najbliższa stacja', f.rail.text, 'np. IC, Gniezno', x => f.rail.text = x)));
   const rest = [on.ski && chip('Tylko czynne stoki', f.ski.open, () => { f.ski.open = !f.ski.open; redo(); }),
@@ -58,6 +58,10 @@ function build() {
   if (rest.length || on.quake || on.ev) out.push(part('rest', 'Filtry okolicy i zjawisk', chips(...rest),
     on.ev ? slider('Ładowarki o mocy od', f.ev.min, 0, 350, 10, x => x ? x + ' kW' : 'każdej', x => f.ev.min = x) : null,
     on.quake ? slider('Trzęsienia od magnitudy', f.quake.min, 2.5, 7, .5, x => x.toLocaleString('pl-PL', { minimumFractionDigits: 1 }), x => f.quake.min = x) : null));
+  const keys = [...on.air ? 'jet wide quad biz prop freight light glider heli fighter balloon drone chute'.split(' ').map(k => [k]) : [],
+    ...on.sea ? [[70], [80], [60], [40], [30], [36], [37], [31], [50], [51], [58], [35], [55], [33], [34], [53], [0]].map(([kind]) => [WPKI.ship({ kind }), app.shipColor(kind)]) : [],
+    ...on.nature ? ['flame', 'storm', 'volcano', 'ice'].map(k => [k]) : [], ...on.wild ? ['leaf', 'shroom', 'bird', 'paw', 'bug', 'beast'].map(k => [k]) : []];
+  if (keys.length) { const box = el('div', { className: 'keys' }); box.innerHTML = keys.map(([id, color]) => `<span>${WPKI.svg(id, color || '#f3efe6')}${WPKI.nameOf(id)}</span>`).join(''); out.push(part('keys', 'Co znaczą ikony', box)); }
   const only = Object.entries(f.only).filter(x => x[1]);
   if (only.length || f.hidden.length) out.push(el('h2', {}, 'Ukryte i wybrane'),
     ...only.map(([L, r]) => row('Tylko: ' + r.label, () => { delete f.only[L]; redo(); })),
@@ -79,7 +83,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) open(f
 const input = $('find'), found = $('found');
 function search() {
   const hits = app.search(input.value); found.hidden = !input.value.trim();
-  found.replaceChildren(...(hits.length ? hits.map(h => { const b = el('button', { type: 'button', onclick: () => { input.value = ''; search(); if (!wide()) open(false); app.goTo(h.id); } }, el('b', {}, h.name), el('small', {}, h.note)); return b; })
+  found.replaceChildren(...(hits.length ? hits.map(h => { const b = el('button', { type: 'button', onclick: () => { input.value = ''; search(); if (!wide()) open(false); app.goTo(h.id); } }, el('b', {}, h.name), el('small', {}, h.note)); b.insertAdjacentHTML('afterbegin', WPKI.svg(...h.sign)); return b; })
     : [el('p', { className: 'hint' }, 'Nic takiego nie ma w wczytanym obszarze. Szukam tylko we włączonych warstwach.')]));
 }
 input.oninput = search;

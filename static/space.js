@@ -7,6 +7,8 @@ const BODIES = [['Sun', 'Słońce', '#ffd66b', 11], ['Moon', 'Księżyc', '#f3ef
 const SIGNS = Object.fromEntries('And Andromeda|Aql Orzeł|Aqr Wodnik|Ari Baran|Aur Woźnica|Boo Wolarz|CMa Wielki Pies|CMi Mały Pies|Cnc Rak|Cap Koziorożec|Cas Kasjopeja|Cep Cefeusz|Cet Wieloryb|CrB Korona Północna|Cyg Łabędź|Dra Smok|Eri Erydan|Gem Bliźnięta|Her Herkules|Hya Hydra|Leo Lew|Lep Zając|Lib Waga|Lyr Lutnia|Oph Wężownik|Ori Orion|Peg Pegaz|Per Perseusz|Psc Ryby|Sco Skorpion|Sgr Strzelec|Tau Byk|UMa Wielka Niedźwiedzica|UMi Mała Niedźwiedzica|Vir Panna'.split('|').map(s => [s.slice(0, 3), s.slice(4)]));
 const NAMES = { 25544: 'ISS', 48274: 'Tiangong', 20580: 'Teleskop Hubble’a' };
 const WHAT = { 25544: 'Międzynarodowa Stacja Kosmiczna', 48274: 'Chińska stacja kosmiczna', 20580: 'Teleskop kosmiczny' };
+const ICON = { 25544: 'station', 48274: 'station', 20580: 'scope' }, iconOf = s => ICON[s.nr] || (/ R\/B/.test(s.raw) ? 'stage' : 'sat');
+function mark(s, q, k, color) { g.save(); g.translate(q.x, q.y); g.scale(k, k); WPKI.draw(g, iconOf(s), color); g.restore(); }
 const SIDE = ['północ', 'północny wschód', 'wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód'];
 const FROM = ['z północy', 'z północnego wschodu', 'ze wschodu', 'z południowego wschodu', 'z południa', 'z południowego zachodu', 'z zachodu', 'z północnego zachodu'];
 const dir = (az, t = SIDE) => t[Math.round(az / 45) % 8];
@@ -119,8 +121,8 @@ function drawSky() {
   const order = [...dots].sort((a, b) => (!!NAMES[b.nr] - !!NAMES[a.nr]) || clear(b) - clear(a));
   for (const s of order) {
     if (s.o.alt < 0) continue; const q = onSky(s.o.alt, s.o.az, c), ok = clear(s), big = NAMES[s.nr]; shown.push({ it: s, ...q });
-    g.fillStyle = big ? '#ff8a5c' : ok ? '#ffe9a8' : 'rgba(169,184,178,.55)'; g.beginPath(); g.arc(q.x, q.y, big ? 5 : ok ? 3 : 2, 0, 7); g.fill();
-    if (big || ok || s === picked) label(s.name, q, 8, big ? '#ffb698' : '#e8dcb4', big ? B : F, boxes, big || s === picked);
+    if (big || ok || s === picked) mark(s, q, big ? 1 : .75, big ? '#ff8a5c' : '#ffe9a8'); else { g.fillStyle = 'rgba(169,184,178,.55)'; g.beginPath(); g.arc(q.x, q.y, 2, 0, 7); g.fill(); }
+    if (big || ok || s === picked) label(s.name, q, 15, big ? '#ffb698' : '#e8dcb4', big ? B : F, boxes, big || s === picked);
   }
   if (see > .3) for (const [name, alt, az] of names) label(name, onSky(alt, az, c), 0, `rgba(150,190,205,${.75 * see})`, F, boxes, false, true);
   ring(c);
@@ -163,8 +165,8 @@ function drawWorld() {
   shown = [];
   for (const sat of [...sats].sort((a, b) => !!NAMES[b.nr] - !!NAMES[a.nr])) {
     const o = look(sat, new Date(), true); if (!o) continue; const q = at(o.lat, wrap(o.lon)); if (q.x < 0 || q.y < 0 || q.x > W || q.y > H) continue;
-    const big = NAMES[sat.nr]; shown.push({ it: sat, x: q.x, y: q.y }); g.fillStyle = big ? '#ff8a5c' : '#c3cfca'; g.strokeStyle = '#111a18'; g.lineWidth = 1.500; g.beginPath(); g.arc(q.x, q.y, big ? 6 : 2.800, 0, 7); g.stroke(); g.fill();
-    if (big || sat === picked) label(sat.name, q, 10, '#f3efe6', B, boxes, true);
+    const big = NAMES[sat.nr]; shown.push({ it: sat, x: q.x, y: q.y }); mark(sat, q, big ? 1.1 : sat === picked ? 1 : .75, big ? '#ff8a5c' : '#c3cfca');
+    if (big || sat === picked) label(sat.name, q, 17, '#f3efe6', B, boxes, true);
   }
   if (sunSub) { const q = at(sunSub.lat, wrap(sunSub.lon)); g.fillStyle = '#ffd66b'; g.beginPath(); g.arc(q.x, q.y, 8, 0, 7); g.fill(); label('Słońce w zenicie', q, 13, '#ffe39a', F, boxes); }
   ring();
@@ -191,6 +193,7 @@ function card() {
   $('route').hidden = $('plan').hidden = $('links').hidden = true; $('info').hidden = false;
   if (picked.rec) {
     const s = picked, o = look(s, new Date(), true); if (!o) return;
+    WPK.badge(iconOf(s), NAMES[s.nr] ? '#ff8a5c' : '#ffe9a8'); WPK.mapsAt(o);
     $('cname').textContent = s.name; $('ctype').textContent = WHAT[s.nr] || (/ R\/B/.test(s.raw) ? 'Człon rakiety na orbicie' : 'Satelita') + ', wystrzelony w ' + s.year;
     $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
     $('calt').textContent = num(o.up) + ' km'; $('cspd').textContent = num(o.kmh) + ' km/h'; $('cdist').textContent = num(o.km) + ' km';
@@ -200,6 +203,7 @@ function card() {
     $('info').textContent = seen || (own ? `Nad Tobą ${day(own.a)} o ${clock(own.a)}, do ${Math.round(own.top)}° nad horyzontem.` : 'Przez 2 dni nie przeleci nad Tobą.');
   } else {
     const p = bodies.find(x => x.id === picked.id), t = new Date();
+    WPK.badge('globe', p.color); WPK.mapsAt({ lat: p.dec, lon: (p.ra - A.SiderealTime(t)) * 15 });
     $('cname').textContent = p.name; const sign = A.Constellation(p.ra, p.dec);
     $('ctype').textContent = p.id === 'Moon' ? `Oświetlone ${Math.round(A.Illumination('Moon', t).phase_fraction * 100)}% tarczy` : 'W gwiazdozbiorze: ' + (SIGNS[sign.symbol] || sign.name);
     $('l1').textContent = 'Nad horyzontem'; $('l2').textContent = 'Kierunek'; $('l3').textContent = 'Odległość';

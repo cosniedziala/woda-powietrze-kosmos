@@ -27,12 +27,13 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 - `city.py`: komunikacja miejska (GTFS i GTFS-Realtime)
 - `rail.py`: pociągi i autokary z [Transitous](https://transitous.org/sources/); pozycja jest liczona z trasy i opóźnienia, nie z GPS
 - `extra.py`, `extra2.py`: pozostałe warstwy
+- `static/ikony.js`: kształty ikon i dobór ikony do rodzaju samolotu, statku, pojazdu i punktu
 - `static/filters.js`: filtry i ukrywanie, `static/warstwy2.js`: opis i wygląd dodatkowych warstw
 
 ## Testy
 
 ```
-node --test tests/filters.test.js
+node --test tests/filters.test.js tests/ikony.test.js
 python3 tests/test_city.py
 python3 tests/test_rail.py
 ```

@@ -179,7 +179,7 @@ async function poll() {
 const KINDS = [['towarowe', '#a5d68c', k => k >= 70 && k < 80, 'Statek towarowy'], ['tankowce', '#ff7a63', k => k >= 80 && k < 90, 'Tankowiec'],
   ['pasażerskie', '#7fc0ff', k => k >= 40 && k < 50 || k >= 60 && k < 70, 'Statek pasażerski'], ['rybackie', '#ffc062', k => k === 30, 'Kuter rybacki'],
   ['jachty', '#dcaeff', k => k === 36 || k === 37, 'Jacht'], ['robocze', '#62d8cf', k => k >= 31 && k < 36 || k >= 50 && k < 60, 'Statek roboczy']];
-const KIND_IDS = ['cargo', 'tanker', 'people', 'fish', 'yacht', 'work'];   // te same klucze co w filters.js
+const KIND_ICONS = ['cargo', 'tanker', 'cruise', 'fish', 'sail', 'tug'], KIND_IDS = ['cargo', 'tanker', 'people', 'fish', 'yacht', 'work'];   // te same klucze co w filters.js
 const kindOf = p => KINDS.find(k => k[2](p.kind)) || ['inne', '#c3cfca', null, 'Statek'];
 const NAV = { 0: 'Płynie na silniku', 1: 'Stoi na kotwicy', 2: 'Nie odpowiada za manewry', 3: 'Ma ograniczoną zdolność manewrową', 4: 'Ograniczony zanurzeniem', 5: 'Zacumowany', 6: 'Na mieliźnie', 7: 'Łowi ryby', 8: 'Płynie pod żaglami' };
 const country = c => { try { return c && new Intl.DisplayNames(['pl'], { type: 'region' }).of(c); } catch { return c; } };
@@ -215,9 +215,8 @@ async function shipDetails(p) {
   catch { vessels.delete(p.id); }
   if (picked === p.id) { card(); reveal(); }
 }
-const HULL = new Path2D('M0-10C2.500-7 3.800-4 3.800 0L3.800 8.500-3.800 8.500-3.800 0C-3.800-4-2.500-7 0-10Z');
 function drawShips(boxes) {
-  const spots = gather('sea', 20), tilt = view === 'map' ? map.getBearing() : 0, near = view === 'map' ? map.getZoom() > 11.5 : range < 6;
+  const spots = gather('sea', 20), tilt = view === 'map' ? map.getBearing() : 0, near = view === 'map' ? map.getZoom() > 11.5 : range < 6, z = depth(), big = z > 13 ? 1.7 : near ? 1.4 : 1.15;
   spots.sort((a, b) => (a.p.id === picked) - (b.p.id === picked) || a.p.moving - b.p.moving);
   for (const s of spots) {
     const { p } = s, on = p.id === picked, color = kindOf(p)[1];
@@ -226,25 +225,24 @@ function drawShips(boxes) {
       [...p.trail, s.at].forEach((w, i) => { const q = project(w); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.stroke(); g.globalAlpha = 1;
     }
     g.save(); g.translate(s.x, s.y);
-    if (on) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 18, 0, 7); g.stroke(); }
-    g.fillStyle = color; g.strokeStyle = '#111a18'; g.lineWidth = 1.5;
-    if (p.moving || near || on) { g.rotate(((p.head != null && p.head < 360 ? p.head : p.track || 0) - tilt) * rad); if (!p.moving) { g.scale(.8, .8); g.globalAlpha = .75; } g.stroke(HULL); g.fill(HULL); }
-    else { g.globalAlpha = .7; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill(); }
+    if (on) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 8 + 11 * big, 0, 7); g.stroke(); }
+    if (p.moving || z > 8 || on) { g.rotate(((p.head != null && p.head < 360 ? p.head : p.track || 0) - tilt) * rad); const k = p.moving || on ? big : near ? big * .85 : .7; g.scale(k, k); if (!p.moving && !on) g.globalAlpha = .75; WPKI.draw(g, WPKI.ship(p), color); }
+    else { g.fillStyle = color; g.globalAlpha = .7; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill(); }
     g.restore();
     if (p.moving) boxes.push([s.x - 9, s.y - 9, s.x + 9, s.y + 9]);
   }
   for (const s of spots.reverse()) {
     const on = s.p.id === picked; if (!s.p.call || !(s.p.moving || near || on)) continue;
-    g.font = '600 14px Barlow,sans-serif'; const w = g.measureText(s.p.call).width, b = [s.x + 11, s.y - 9, s.x + 16 + w, s.y + 9];
+    g.font = '600 14px Barlow,sans-serif'; const w = g.measureText(s.p.call).width, gap = on ? 12 + 11 * big : 3 + 9 * big, b = [s.x + gap - 2, s.y - 9, s.x + gap + 3 + w, s.y + 9];
     if (!on && !free(boxes, b)) continue;
-    boxes.push(b); text(s.p.call, s.x + (on ? 23 : 13), s.y + 5, '#f3efe6', '600 14px Barlow,sans-serif');
+    boxes.push(b); text(s.p.call, s.x + gap, s.y + 5, '#f3efe6', '600 14px Barlow,sans-serif');
   }
   shown.push(...spots);
 }
 function seaCard(p) {
   const v = vessels.get(p.id) || {}, len = p.len || v.length;
   $('route').hidden = $('plan').hidden = true;
-  $('cname').textContent = p.call || 'Bez nazwy'; $('ctype').textContent = [kindOf(p)[3], country(p.flag), len && len + ' m'].filter(Boolean).join(', ');
+  $('cname').textContent = p.call || 'Bez nazwy'; $('ctype').textContent = [WPKI.nameOf(WPKI.ship(p)), country(p.flag), len && len + ' m'].filter(Boolean).join(', ');
   $('l1').textContent = 'Prędkość'; $('l2').textContent = 'Kurs'; $('l3').textContent = 'Od Ciebie';
   $('calt').textContent = p.moving ? p.kn.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' w' : 'stoi'; $('cspd').textContent = p.moving && p.track != null ? Math.round(p.track) + '°' : '–';
   $('cdist').textContent = num(polar(home, where(p)).km) + ' km';
@@ -294,12 +292,14 @@ function drawCity(boxes) {
   for (const s of spots) {
     const { p } = s, yes = p.id === picked, color = RIDE[p.type][0];
     if (yes && p.trail.length > 1) { g.strokeStyle = color; g.lineWidth = 3; g.globalAlpha = .7; g.beginPath(); [...p.trail.slice(0, -1), s.at].forEach((w, i) => { const q = project(w); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.stroke(); g.globalAlpha = 1; }
-    if (z < 11.3 && !yes) { g.fillStyle = color; g.beginPath(); g.arc(s.x, s.y, z < 9.5 ? 2 : 3.2, 0, 7); g.fill(); continue; }
-    const k = big + p.line; if (!wideOf.has(k)) wideOf.set(k, Math.max(h, g.measureText(p.line).width + 10)); const w = wideOf.get(k);
-    if (p.track != null) { g.save(); g.translate(s.x, s.y); g.rotate((p.track - tilt) * rad); const d = Math.max(w, h) / 2; g.fillStyle = color; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -d - 8); g.lineTo(5.5, -d); g.lineTo(-5.5, -d); g.closePath(); g.stroke(); g.fill(); g.restore(); }
+    if (z < 10 && !yes) { g.fillStyle = color; g.beginPath(); g.arc(s.x, s.y, 2, 0, 7); g.fill(); continue; }
+    if (z < 11.3 && !yes) { g.save(); g.translate(s.x, s.y); g.rotate(((p.track || 0) - tilt) * rad); g.scale(.75, .75); WPKI.draw(g, WPKI.of(p), color); g.restore(); continue; }
+    const k = big + p.line, ik = big ? 17 : 14; if (!wideOf.has(k)) wideOf.set(k, g.measureText(p.line).width + 10 + ik); const w = wideOf.get(k);
+    if (p.track != null) { g.save(); g.translate(s.x, s.y); g.rotate((p.track - tilt) * rad); const a = (p.track - tilt) * rad, d = Math.min(w / 2 / Math.max(.01, Math.abs(Math.sin(a))), h / 2 / Math.max(.01, Math.abs(Math.cos(a)))); g.fillStyle = color; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -d - 8); g.lineTo(5.5, -d); g.lineTo(-5.5, -d); g.closePath(); g.stroke(); g.fill(); g.restore(); }
     pill(s.x, s.y, w, h); g.fillStyle = color; g.fill(); g.strokeStyle = p.delay > 180 ? '#ff5a3c' : '#111a18'; g.lineWidth = p.delay > 180 ? 2.5 : 1.5; g.stroke();
     if (yes) { pill(s.x, s.y, w + 10, h + 10); g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.stroke(); }
-    g.fillStyle = '#16201d'; g.font = font; g.textAlign = 'center'; g.fillText(p.line, s.x, s.y + (big ? 5.5 : 5)); boxes.push([s.x - w / 2, s.y - h / 2, s.x + w / 2, s.y + h / 2]);
+    g.fillStyle = '#16201d'; g.font = font; g.textAlign = 'center'; g.fillText(p.line, s.x + ik / 2, s.y + (big ? 5.5 : 5));
+    g.save(); g.translate(s.x - w / 2 + ik / 2 + 3, s.y); g.scale(ik / 20, ik / 20); WPKI.glyph(g, p.type === 'tram' ? 'tramF' : 'busF', color); g.restore(); boxes.push([s.x - w / 2, s.y - h / 2, s.x + w / 2, s.y + h / 2]);
   }
   shown.push(...spots);
 }
@@ -354,18 +354,18 @@ function drawRail(boxes) {
   }
   spots.sort((a, b) => (a.p.id === picked) - (b.p.id === picked));
   for (const s of spots) {
-    const { p } = s, yes = p.id === picked, color = TRAIN[p.kind][0], r = z < 7 && !yes ? 3 : 6;
+    const { p } = s, yes = p.id === picked, color = TRAIN[p.kind][0], r = z < 6.5 && !yes ? 3 : 6, k = z > 11 ? 1.5 : 1.15;
     g.fillStyle = color; g.strokeStyle = p.delay > 300 ? '#ff5a3c' : '#111a18'; g.lineWidth = p.delay > 300 ? 2.5 : 1.5;
     g.save(); g.translate(s.x, s.y); g.rotate((p.track - tilt) * rad); g.beginPath();
-    if (r > 5) { g.moveTo(0, -12); g.lineTo(6, -5); g.lineTo(6, 9); g.lineTo(-6, 9); g.lineTo(-6, -5); g.closePath(); } else g.arc(0, 0, r, 0, 7);
-    g.stroke(); g.fill(); g.restore();
-    if (yes) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(s.x, s.y, 18, 0, 7); g.stroke(); }
+    if (r > 5) { g.scale(k, k); WPKI.draw(g, WPKI.of(p), color, g.strokeStyle, p.delay > 300 ? 3.5 : 2); } else { g.arc(0, 0, r, 0, 7); g.stroke(); g.fill(); } g.restore();
+    if (yes) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(s.x, s.y, 8 + 12 * k, 0, 7); g.stroke(); }
     if (r > 5) boxes.push([s.x - 9, s.y - 9, s.x + 9, s.y + 9]);
   }
   g.font = F600;
+  const k = z > 11 ? 1.5 : 1.15;
   for (const s of spots.slice().reverse()) {
     const yes = s.p.id === picked; if (z < 7.5 && !yes) continue;
-    const w = g.measureText(s.p.line).width, d = yes ? 23 : 13, b = [s.x + d - 2, s.y - 9, s.x + d + w + 3, s.y + 9]; if (!yes && !free(boxes, b)) continue;
+    const w = g.measureText(s.p.line).width, d = yes ? 12 + 12 * k : 4 + 12 * k, b = [s.x + d - 2, s.y - 9, s.x + d + w + 3, s.y + 9]; if (!yes && !free(boxes, b)) continue;
     boxes.push(b); text(s.p.line, s.x + d, s.y + 5, '#f3efe6', F600);
   }
   shown.push(...spots);
@@ -417,25 +417,25 @@ function drawPoints(boxes) {
         if (p.wind > 1 && p.deg != null && z > 6.5) { g.save(); g.translate(x, y + 17); g.rotate((p.deg + 180 - (view === 'map' ? map.getBearing() : 0)) * rad); g.strokeStyle = '#c3cfca'; g.lineWidth = 1.6; g.beginPath(); const n = Math.min(9, 4 + p.wind / 2); g.moveTo(0, n); g.lineTo(0, -n); g.moveTo(-3, -n + 4); g.lineTo(0, -n); g.lineTo(3, -n + 4); g.stroke(); g.restore(); }
         r = 12; name = '';
       } else if (L === 'bike') {
-        r = z > 13 ? 10 : 3.2; g.fillStyle = p.val ? '#9fe08a' : '#7d8a85'; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.fill();
-        if (z > 13) { g.fillStyle = '#16201d'; g.font = '600 13px Barlow,sans-serif'; g.textAlign = 'center'; g.fillText(p.tag, x, y + 4.5); } name = z > 15 || yes ? p.name : ''; show = z > 15 || yes;
+        r = z > 13 ? 10 : 3.2; g.fillStyle = p.val ? '#9fe08a' : '#7d8a85'; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); if (z > 13) g.roundRect(x - 19, y - 10, 38, 20, 6); else g.arc(x, y, r, 0, 7); g.stroke(); g.fill();
+        if (z > 13) { g.save(); g.translate(x - 7, y); g.scale(.8, .8); WPKI.glyph(g, 'bike'); g.restore(); g.fillStyle = '#16201d'; g.font = '600 14px Barlow,sans-serif'; g.textAlign = 'center'; g.fillText(p.tag, x + 10, y + 5); r = 14; } name = z > 15 || yes ? p.name : ''; show = z > 15 || yes;
       } else if (L === 'warn') {
         r = 12; g.fillStyle = LVL[p.lvl]; g.strokeStyle = '#111a18'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x + 12, y + 9); g.lineTo(x - 12, y + 9); g.closePath(); g.stroke(); g.fill(); g.fillStyle = '#16201d'; g.font = '600 15px Barlow,sans-serif'; g.textAlign = 'center'; g.fillText('!', x, y + 7); show = true;
       } else if (L === 'sonde') {
-        g.strokeStyle = '#f3efe6'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y + 5); g.lineTo(x, y + 14); g.stroke(); g.fillStyle = '#f3efe6'; g.beginPath(); g.ellipse(x, y - 2, 6, 7, 0, 0, 7); g.fill(); g.fillStyle = '#ff8a5c'; g.fillRect(x - 2.5, y + 12, 5, 4); show = true; r = 8;
+        g.save(); g.translate(x, y); g.scale(1.2, 1.2); WPKI.draw(g, 'sonde', '#ff8a5c'); g.restore(); show = true; r = 12;
       } else if (L === 'quake') {
-        r = 1.5 + p.val * 1.7; g.fillStyle = LVL[p.lvl] + '55'; g.strokeStyle = LVL[p.lvl]; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); show = yes || p.lvl >= 3 || z > 4;
+        r = 1.5 + p.val * 1.7; g.fillStyle = LVL[p.lvl] + '55'; g.strokeStyle = LVL[p.lvl]; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); if (r > 7) { g.save(); g.translate(x, y); g.scale(r / 15, r / 15); WPKI.draw(g, 'quake', LVL[p.lvl]); g.restore(); } show = yes || p.lvl >= 3 || z > 4;
       } else if (L === 'nature') {
         const color = WILD[p.kind] || '#e6d28f';
         if (p.path && p.kind === 'severeStorms') { g.strokeStyle = color; g.lineWidth = 2; g.globalAlpha = .6; g.beginPath(); let was = null; for (const [lat, lon] of p.path) { const q = project({ lat, lon }); was != null && Math.abs(lon - was) < 180 ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); was = lon; } g.stroke(); g.globalAlpha = 1; }
-        g.fillStyle = color; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 8, y); g.lineTo(x, y + 8); g.lineTo(x - 8, y); g.closePath(); g.stroke(); g.fill(); r = 8; show = true;
+        g.save(); g.translate(x, y); WPKI.draw(g, WPKI.of(p), color); g.restore(); r = 11; show = true;
       } else if (more) {        // warstwa z warstwy2.js: własny znak albo kółko w kolorze oceny
         const d = more.draw; g.save();
-        try { if (d) ({ r, label: name, show } = { r, label: p.tag, show, ...d(g, p, x, y, z, yes, project) }); } catch (e) { console.warn(L, e); }
+        try { if (d) ({ r, label: name, show } = { r, label: p.tag, show, ...more.draw(g, p, x, y, z, yes, project) }); } catch (e) { console.warn(L, e); }
         g.restore(); if (!d) { g.fillStyle = LVL[p.lvl] || LVL[0]; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.fill(); show ||= z > 9; }
         show ||= yes;
       } else {                  // rzeki i powietrze: kółko w kolorze oceny
-        r = L === 'smog' ? 7 : p.lvl ? 6 : 3.5; g.fillStyle = L === 'river' && !p.lvl ? '#5fb4d8' : LVL[p.lvl]; g.strokeStyle = '#111a18'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.fill(); show ||= z > (L === 'smog' ? 8 : 9.5);
+        r = L === 'smog' ? 10 : p.lvl || z > 9.5 ? 9 : 3.5; WPKI.sign(g, WPKI.of(p), x, y, r, L === 'river' && !p.lvl ? '#5fb4d8' : LVL[p.lvl]); show ||= z > (L === 'smog' ? 8 : 9.5);
       }
       if (yes) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r + 7, 0, 7); g.stroke(); }
       if (!show || !name) continue;
@@ -648,7 +648,6 @@ function tint(alt, a = 1) {   // nisko pomarańczowy, wysoko błękitny
   const [h0, c0] = STOPS[i - 1], [h1, c1] = STOPS[i], k = (h - h0) / (h1 - h0);
   return `rgba(${c0.map((c, j) => Math.round(c + (c1[j] - c) * k)).join()},${a})`;
 }
-const PLANE = new Path2D('M0-11C1.200-11 1.700-9 1.700-7L1.700-3 11 3.500 11 5.500 1.700 2.800 1.300 7.500 4.200 9.600 4.200 11 0 10-4.200 11-4.200 9.600-1.300 7.500-1.700 2.800-11 5.500-11 3.500-1.700-3-1.700-7C-1.700-9-1.200-11 0-11Z');
 let shown = [];
 function gather(L, pad = 30) { // obiekty warstwy, które mają być teraz na ekranie
   const out = [];
@@ -753,9 +752,8 @@ function draw() {
       prev = q;
     });
     g.save(); g.translate(s.x, s.y);
-    if (on) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 20, 0, 7); g.stroke(); }
-    g.rotate(((p.track || 0) - tilt) * rad); const k = on ? 1.250 : 1.050; g.scale(k, k);
-    g.strokeStyle = '#111a18'; g.lineWidth = 2; g.stroke(PLANE); g.fillStyle = tint(p.alt, a); g.fill(PLANE); g.restore();
+    if (on) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 21, 0, 7); g.stroke(); }
+    const kind = WPKI.plane(p), k = on ? 1.300 : 1.100; if (kind !== 'balloon' && kind !== 'chute') g.rotate(((p.track || 0) - tilt) * rad); g.scale(k, k); WPKI.draw(g, kind, tint(p.alt, a)); g.restore();
   }
   for (const s of spots.reverse()) {
     const { p } = s, on = p.id === picked, name = p.call || p.reg || p.type; if (!name) continue;
@@ -811,15 +809,24 @@ function status() {           // co widać, skąd i jak świeże
   $('state').className = bad.length ? 'bad' : '';
   const key = [on.sea, on.city, on.rail].join(); if ($('legend').dataset.key !== key) {
     $('legend').dataset.key = key;
-    $('legend').innerHTML = [...(on.city ? Object.values(RIDE).map(k => [k[2].toLowerCase(), k[0]]) : []), ...(on.rail ? Object.values(TRAIN).map(k => [k[2].toLowerCase(), k[0]]) : []), ...(on.sea ? KINDS : [])].map(k => `<b style="color:${k[1]}">${k[0]}</b>`).join(' ');
+    $('legend').innerHTML = [...(on.city ? Object.entries(RIDE).map(([id, k]) => [k[2].toLowerCase(), k[0], id + 'F']) : []), ...(on.rail ? Object.entries(TRAIN).map(([id, k]) => [k[2].toLowerCase(), k[0], id]) : []), ...(on.sea ? KINDS.map((k, i) => [k[0], k[1], KIND_ICONS[i]]) : [])].map(k => `<b style="color:${k[1]}">${WPKI.svg(k[2], k[1])}${k[0]}</b>`).join(' ');
   }
   $('wet').hidden = !(on.rain && view === 'map' && wet);
 }
+function signOf(p) {          // ikona i kolor obiektu, takie same jak na mapie
+  const id = p.L === 'city' ? p.type + 'F' : WPKI.of(p), own = POINTS[p.L]?.[3]?.color; if (own) return [id, own(p)];
+  return [id, p.L === 'air' ? tint(p.alt) : p.L === 'sea' ? kindOf(p)[1] : p.L === 'city' ? RIDE[p.type][0] : p.L === 'rail' ? TRAIN[p.kind][0] : p.L === 'temp' ? heat(p.val) : p.L === 'nature' ? WILD[p.kind] || '#e6d28f' : LVL[p.lvl] || '#f3efe6'];
+}
+const badge = (id, color) => { const key = id + color; if ($('cicon').dataset.key !== key) { $('cicon').dataset.key = key; $('cicon').innerHTML = WPKI.svg(id, color); } };
+function mapsAt(at) {         // Google Maps z pinezką dokładnie tam, gdzie obiekt jest teraz
+  $('a-map').hidden = !at; if (at) $('a-map').href = `https://www.google.com/maps/search/?api=1&query=${at.lat.toFixed(5)},${(((at.lon + 540) % 360) - 180).toFixed(5)}`;
+}
 function card() {
-  $('facts').hidden = false; $('acts').hidden = mode === 'space';
+  $('facts').hidden = false; $('acts').hidden = mode === 'space'; $('a-map').hidden = true;
   if (mode === 'space') { WPK.space?.card(); $('wet').hidden = true; $('legend').dataset.key = ''; $('legend').textContent = glow() || ''; return; }
   status();
   const p = find(picked); $('card').hidden = !p; if (!p) { follow = false; return; }
+  badge(...signOf(p)); mapsAt(where(p));
   $('route').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
   $('a-more').hidden = $('a-only').hidden = !WPKF.groupOf(p); $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
   if (p.L === 'sea') return seaCard(p); if (p.L === 'city') return cityCard(p); if (p.L === 'rail') return railCard(p); if (p.L !== 'air') return pointCard(p);
@@ -875,7 +882,7 @@ function loadSpace() {
   spaceLoading ??= Promise.all([add('vendor/astronomy.js'), add('vendor/satellite.js')]).then(() => add('space.js')).then(() => WPK.space.start())
     .then(() => { if (mode === 'space') { fit(false); card(); draw(); } }).catch(e => { console.error(e); spaceLoading = null; if (mode === 'space') $('src').textContent = 'Nie wczytano danych nieba'; });
 }
-window.WPK = { ver: VER, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, redraw: () => { if (mode === 'space') { card(); draw(); } } };
+window.WPK = { ver: VER, badge, mapsAt, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, redraw: () => { if (mode === 'space') { card(); draw(); } } };
 
 /* ---------- dla panelu: warstwy, filtry, ukrywanie, szukanie ---------- */
 const labelOf = p => p.L === 'rail' ? p.line : p.L === 'city' ? `${RIDE[p.type][1]} ${p.line}` : p.L === 'air' || p.L === 'sea' ? p.call || p.reg || p.type || 'Bez nazwy' : p.name;
@@ -888,7 +895,8 @@ function groupName(p) {
 const saveRules = () => { store.set('filters', rules); draw(); card(); };
 WPK.app = {
   groups: (window.WPKL || []).map(x => [x.group || 'Inne', x.id]), layers: () => on, filters: () => rules, nameOf: L => NAMES[L], towns: TOWNS,
-  shipKinds: [...KINDS.map((k, i) => [KIND_IDS[i], k[0], k[1]]), ['rest', 'inne', '#c3cfca']], rides: Object.entries(RIDE).map(([k, x]) => [k, x[2], x[0]]), trains: Object.entries(TRAIN).map(([k, x]) => [k, x[2], x[0]]),
+  shipKinds: [...KINDS.map((k, i) => [KIND_IDS[i], k[0], k[1], KIND_ICONS[i]]), ['rest', 'inne', '#c3cfca', 'ship']], rides: Object.entries(RIDE).map(([k, x]) => [k, x[2], x[0], k + 'F']), trains: Object.entries(TRAIN).map(([k, x]) => [k, x[2], x[0], k]),
+  shipColor: kind => kindOf({ kind })[1],
   setLayer(L, yes) {
     on[L] = yes; store.set('layers', on); if (mode === 'space' && yes) { go(['air', 'sea', 'city'].includes(L) ? L : 'air'); return; }
     if (!yes && find(picked)?.L === L) picked = null; if (L === 'rain') { $('wet').textContent = 'Deszcz'; } credit(); rain(); draw(); card(); poll();
@@ -898,7 +906,7 @@ WPK.app = {
     const w = words.trim().toLowerCase(); if (!w || mode === 'space') return [];
     const out = [], add = p => {
       const name = labelOf(p), note = [NAMES[p.L], p.L === 'city' ? [TOWNS.find(t => t.id === p.city)?.name, p.head].filter(Boolean).join(', ') : p.L === 'rail' ? p.from.name + ' – ' + p.to.name : p.airline || p.desc || (p.L === 'sea' ? kindOf(p)[3] : POINTS[p.L] ? p.tag : '')].filter(Boolean).join(' · ');
-      const hay = [name, note, p.reg, p.type, p.nr, p.line, p.id].filter(Boolean).join(' ').toLowerCase(); if (hay.includes(w)) out.push({ id: p.id, name, note, rank: (p.line || '').toLowerCase() === w ? 0 : name.toLowerCase().startsWith(w) ? 1 : 2 });
+      const hay = [name, note, p.reg, p.type, p.nr, p.line, p.id].filter(Boolean).join(' ').toLowerCase(); if (hay.includes(w)) out.push({ id: p.id, name, note, sign: signOf(p), rank: (p.line || '').toLowerCase() === w ? 0 : name.toLowerCase().startsWith(w) ? 1 : 2 });
     };
     for (const L in fleets) if (on[L]) fleets[L].forEach(add); for (const L in extra) if (on[L]) extra[L].items.forEach(add);
     return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'pl', { numeric: true })).slice(0, 12);
@@ -915,6 +923,7 @@ $('a-more').onclick = () => { const p = find(picked); if (p) hide({ L: p.L, grou
 $('a-only').onclick = () => { const p = find(picked); if (!p) return; rules.only[p.L] = { group: WPKF.groupOf(p), label: groupName(p) }; saveRules(); WPK.panel?.build(); };
 $('a-play').onclick = () => { const p = find(picked); if (p?.audio) play(p); };
 $('hush').onclick = () => { if (playing) play({ id: playing }); };
+$('a-map').onclick = () => { const p = mode !== 'space' && find(picked); if (p) mapsAt(where(p)); };   // pozycja z chwili kliknięcia
 $('a-follow').onclick = () => { follow = !follow; card(); };
 
 const zoom = k => view === 'map' ? map.easeTo({ zoom: map.getZoom() + k, duration: calm ? 0 : 250 }) : setRange(range / 1.500 ** k);
