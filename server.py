@@ -7,7 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import city, extra, rail
+import city, extra, rail, vessel
 try:                        # kolejne warstwy z osobnego pliku, opcjonalnie
     import extra2
     extra.FEEDS.update(getattr(extra2, "FEEDS", {}))
@@ -355,13 +355,50 @@ def ships(lat, lon, r):
         sea_lock.release()
 
 
+def ship_track(mmsi):
+    """Skąd płynie: dwa tygodnie historii, a gdy to za mało, dwa miesiące w rzadszych odstępach."""
+    def ask():
+        out = {}
+        for days, gap in ((14, "20m"), (60, "90m")):
+            if not sea_lock.acquire(timeout=12):
+                return out, False
+            try:
+                since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - days * 86400))
+                out = vessel.voyage(sea_get(f"{SEA}/{mmsi}/track?interval={gap}&from={since}")) or out
+            except Exception:
+                return out, False
+            finally:
+                sea_lock.release()
+            if out.get("from"):
+                break
+        return out, True
+    return remember(("track", mmsi), 900, ask)
+
+
+def ship_photo(imo, name):
+    def get(url):
+        if not outside.acquire(timeout=8):
+            return None, False
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": SEA_AGENT}), timeout=9) as res:
+                return json.loads(res.read()), True
+        except Exception:
+            return None, False
+        finally:
+            outside.release()
+    return remember(("photo", imo), 7 * 86400, lambda: vessel.photo(imo, name, get))
+
+
 def ship(mmsi):
     def ask():
         if not sea_lock.acquire(timeout=10):
             return {}, False
         try:
             p = sea_get(f"{SEA}/{mmsi}")["properties"]
-            return {k: p.get(k) for k in ("name", "destination", "eta", "draught", "length", "beam", "imo", "near", "callsign")}, True
+            more = p.get("particulars") or {}
+            return {**{k: p.get(k) for k in ("name", "destination", "eta", "draught", "length", "beam", "imo", "near", "callsign")},
+                    "goal": vessel.goal(p.get("destination")), "built": more.get("year_built"), "tonnage": more.get("gross_tonnage"),
+                    "owner": more.get("operator") or more.get("owner")}, True
         except Exception:
             return {}, False
         finally:
@@ -424,6 +461,13 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/ship":
             mmsi = parse_qs(u.query).get("id", [""])[0]
             return self.safe(lambda: ship(mmsi)) if re.fullmatch(r"\d{5,9}", mmsi) else self.reply(400, {"error": "id"})
+        if u.path == "/api/voyage":
+            mmsi = parse_qs(u.query).get("id", [""])[0]
+            return self.safe(lambda: ship_track(mmsi)) if re.fullmatch(r"\d{5,9}", mmsi) else self.reply(400, {"error": "id"})
+        if u.path == "/api/photo":
+            q = parse_qs(u.query)
+            imo = q.get("imo", [""])[0]
+            return self.safe(lambda: ship_photo(imo, q.get("name", [""])[0][:40])) if re.fullmatch(r"\d{7}", imo) else self.reply(400, {"error": "imo"})
         if u.path == "/api/ride":   # przystanki jednego pociągu lub autokaru
             trip = parse_qs(u.query).get("id", [""])[0]
             return self.safe(lambda: rail.ride(trip)) if re.fullmatch(r"\d{8}_\d\d:\d\d_[\w.:|/+ -]{1,160}", trip) else self.reply(400, {"error": "id"})
