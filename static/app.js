@@ -269,7 +269,7 @@ function seaCard(p) {
   shipDetails(p); const v = vessels.get(p.id) || {}, len = p.len || v.length;
   $('cname').textContent = p.call || 'Bez nazwy'; $('ctype').textContent = [WPKI.nameOf(WPKI.ship(p)), country(p.flag), len && len + ' m', v.built && 'z ' + v.built + '\u00a0r.'].filter(Boolean).join(', ');
   $('l1').textContent = 'Prędkość'; $('l2').textContent = 'Kurs'; $('l3').textContent = 'Od Ciebie';
-  $('calt').textContent = p.moving ? p.kn.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' w' : 'stoi'; $('cspd').textContent = p.moving && p.track != null ? Math.round(p.track) + '°' : '–';
+  $('calt').textContent = p.moving ? p.kn.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' w' : 'stoi'; if (p.moving) { const k = document.createElement('small'); k.textContent = num(p.kn * 1.852) + ' km/h'; $('calt').append(k); } $('cspd').textContent = p.moving && p.track != null ? Math.round(p.track) + '°' : '–';
   $('cdist').textContent = num(polar(home, where(p)).km) + ' km';
   $('near').textContent = NAV[p.nav] || (p.moving ? 'W ruchu' : 'Na postoju');
   const notes = seaRoute(p, v), old = Math.round((now() - p.t) / 60); picture(v.photo);
