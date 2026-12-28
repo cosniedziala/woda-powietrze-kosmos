@@ -4,7 +4,7 @@ Kamery: OpenStreetMap (contact:webcam). Odbiorniki: katalog Receiverbook i opis 
 sam publikuje pod /status.json. Niczego nie nagrywamy ani nie przekazujemy dalej, prowadzimy tylko na stronę właściciela.
 Adresy pochodzą od obcych osób, więc serwer łączy się tylko z publicznymi komputerami.
 """
-import ipaddress, json, re, socket, urllib.error, urllib.request
+import ipaddress, json, re, socket, ssl, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from urllib.parse import urlencode, urlparse
@@ -29,9 +29,13 @@ class Careful(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+OPENER = urllib.request.build_opener(Careful, urllib.request.HTTPSHandler(context=ssl.create_default_context()))      # jeden na wszystko, bo każdy trzyma kilka MB certyfikatów
+CREW = 12                       # tyle adresów naraz
+
+
 def peek(url, most=0, timeout=7):
     public(url)
-    with urllib.request.build_opener(Careful).open(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as res:
+    with OPENER.open(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as res:
         return res.read(most) if most else b""
 
 
@@ -88,7 +92,7 @@ def cams():
     for p in rows:
         hosts.setdefault(urlparse(p["link"]).netloc, []).append(p["link"])
     ask = [u for x in hosts.values() for u in dict.fromkeys(x[:3])]      # u jednego właściciela sprawdzamy trzy pierwsze
-    with ThreadPoolExecutor(24) as pool:
+    with ThreadPoolExecutor(CREW) as pool:
         good = dict(zip(ask, pool.map(answers, ask)))
     alive = {h: any(good[u] for u in x[:3]) for h, x in hosts.items()}
     if ask and sum(good.values()) < len(ask) / 4:
@@ -141,7 +145,7 @@ def receivers():
                      ["Publiczny odbiornik radiowy, słuchasz w przeglądarce", *(f"{SAYS[b]}: " + (", ".join(p[:6]) if p else "od razu po wejściu") for b, p in has.items())],
                      bands={b: p[:6] for b, p in has.items()}, link=r["url"])
 
-    with ThreadPoolExecutor(24) as pool:
+    with ThreadPoolExecutor(CREW) as pool:
         rows = [p for p in pool.map(look, list_) if p]
     return list({p["id"]: p for p in rows}.values())
 

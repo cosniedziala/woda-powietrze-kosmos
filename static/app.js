@@ -510,7 +510,7 @@ function ear(at, band, reach) {
   for (const e of ears || []) if (e.bands[band]) { const km = polar(at, e).km; if (km < d) { d = km; best = e; } }
   if (!best || !/^https?:\/\//.test(best.link)) return false;
   const list = best.bands[band], b = document.createElement('b'), s = document.createElement('small'); b.textContent = band === 'iss' ? 'Nasłuch 145,8 MHz' : 'Posłuchaj radia w tej okolicy';
-  s.textContent = `${best.name}, ${num(d)} km stąd.` + (list.length ? ` Po wejściu wybierz: ${list.slice(0, 3).join(' albo ')}` : ''); $('a-ear').replaceChildren(b, s); $('a-ear').href = best.link; $('a-ear').hidden = false; return true;
+  s.textContent = `${best.name}${band === 'iss' ? '.' : ', '}${band === 'iss' ? '' : num(d) + ' km od obiektu.'}` + (list.length ? ` Po wejściu wybierz: ${list.slice(0, 3).join(' albo ')}` : ''); $('a-ear').replaceChildren(b, s); $('a-ear').href = best.link; $('a-ear').hidden = false; return true;
 }
 const airReach = p => p.alt > 100 ? Math.min(350, 3.2 * (Math.sqrt(p.alt) + 4)) : 25;     // fale tego pasma nie sięgają za horyzont
 let player = null, playing = null;
@@ -971,7 +971,7 @@ WPK.app = {
     return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'pl', { numeric: true })).slice(0, 12);
   },
   goTo(id) {
-    if (String(id).startsWith('orb:')) { const at = WPK.space.goTo(+id.slice(4)); if (at) { choose(null); WPK.space.goTo(+id.slice(4)); if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.min(map.getZoom(), 3.5), duration: calm ? 0 : 700 }); card(); draw(); } return; }
+    if (String(id).startsWith('orb:')) { const at = WPK.space.goTo(+id.slice(4)); if (at) { choose(null); WPK.space.goTo(+id.slice(4)); if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.min(map.getZoom(), 2.5), duration: calm ? 0 : 700 }); card(); draw(); } return; }
     const p = find(id); if (!p) return; const at = where(p); choose(id);
     if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), p.L === 'city' || p.L === 'bike' ? 14 : p.L === 'sea' || p.L === 'rail' ? 10 : POINTS[p.L]?.[3]?.close || ['ev', 'fuel', 'sensor'].includes(p.L) ? 13 : 7), duration: calm ? 0 : 700 });
     else setRange(Math.max(range, polar(hub(), at).km * 1.1));
