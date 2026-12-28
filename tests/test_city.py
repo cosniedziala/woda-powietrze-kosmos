@@ -64,6 +64,12 @@ class City(unittest.TestCase):
         try:
             r = city.ride("poz:t1", now)
             self.assertEqual(city.ride("poz:t2", now), {"stops": []})
+            # czeka na pętli 5 minut przed odjazdem: to nie jest jazda przed czasem
+            city.state["poz"]["rows"][0]["ride"] = ("poz", "t1", 0)
+            city.updates = lambda plan: msg((2, msg((1, "x"), (3, msg((1, msg((1, "t1"))), (2, msg((1, 0), (2, msg((1, (1 << 64) - 300))))))))))
+            wait = city.ride("poz:t1", now)
+            self.assertEqual((wait["delay"], wait["stops"][0]["at"]), (0, wait["stops"][0]["plan"]))
+            city.state["poz"]["rows"][0]["ride"] = ("poz", "t1", 1)
             city.updates = lambda plan: b""
             self.assertIsNone(city.ride("poz:t1", now)["delay"])
             # Kraków podaje samą godzinę i numer przystanku, bez opóźnienia

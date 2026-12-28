@@ -436,5 +436,9 @@ def ride(id, now=None):
         at = first if first is not None else next((s["seq"] for s in stops if s["plan"] >= now), steps[-1][0])
     ahead = [s for s in stops if s["seq"] >= at] or stops[-1:]
     delay = next((s["late"] for s in ahead if s["late"] is not None), known[-1] if known else None)
+    if ahead[0] is stops[0] and (delay or 0) < 0:       # czeka na pętli, a nie odjeżdża przed czasem
+        delay = 0
+        for s in ahead:
+            s["late"] = max(0, s["late"] or 0)
     return {"delay": None if delay is None else round(delay), "total": len(stops),
             "stops": [{"name": s["name"], "plan": round(s["plan"]), "at": round(s["plan"] + (s["late"] if s["late"] is not None else delay or 0))} for s in ahead]}
