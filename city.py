@@ -1,9 +1,9 @@
 """Pojazdy komunikacji miejskiej na żywo. Każde miasto ma inny format, tu wychodzi z nich jeden.
 
-Numer linii, kierunek i godziny na przystankach w Poznaniu, Krakowie i Łodzi są tylko w rozkładzie
-(GTFS), więc raz na dobę pobieramy go w tle do małej bazy SQLite. Bez niej pojazdy i tak widać.
+Kierunek i godziny na przystankach są tylko w rozkładzie (GTFS), więc raz na dobę osobny proces
+wczytuje go do małej bazy SQLite. Bez niej pojazdy i tak widać.
 """
-import csv, io, json, math, os, re, sqlite3, struct, tempfile, threading, time, urllib.request, zipfile
+import csv, io, json, math, os, re, sqlite3, struct, subprocess, sys, tempfile, threading, time, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
@@ -27,6 +27,10 @@ def km(a, b, c, d):
     a, b, c, d = map(math.radians, (a, b, c, d))
     h = math.sin((c - a) / 2) ** 2 + math.cos(a) * math.cos(c) * math.sin((d - b) / 2) ** 2
     return 12742 * math.asin(min(1, math.sqrt(h)))
+
+
+def bearing(a, b, c, d):
+    return math.degrees(math.atan2((d - b) * math.cos(math.radians(a)), c - a)) % 360
 
 
 # ---------- GTFS-Realtime (protobuf) bez bibliotek ----------
@@ -92,11 +96,27 @@ def poznan_plan():
     return "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGTFSFile" + (f"/?file={max(good)}.zip" if good else "")
 
 
+def wroclaw_plan():
+    """Pliki są na liście, data w nazwie mówi, od kiedy rozkład obowiązuje. Bierzemy ostatni, który już ruszył."""
+    page = get(WRO_PLANS + "/hdb/ft/6/", timeout=20).decode("utf-8", "replace")
+    today, good = datetime.now(ZoneInfo("Europe/Warsaw")).strftime("%Y%m%d"), []
+    for row in re.findall(r"<tr.*?</tr>", page, re.S):
+        name, link = re.search(r"GTFS_(\d\d)(\d\d)(20\d\d)\b", row), re.search(r"/hdb/download/(\d+)/", row)
+        if name and link and "nieznane" not in row and name[3] + name[2] + name[1] <= today:
+            good.append((name[3] + name[2] + name[1], int(link[1])))
+    return f"{WRO_PLANS}/hdb/download/{max(good)[1]}/"
+
+
+WRO_PLANS = "https://open-data.cui.wroclaw.pl"
 PLANS = {
     "poz": poznan_plan,
     "krT": "https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip",
     "krA": "https://gtfs.ztp.krakow.pl/GTFS_KRK_A.zip",
     "lod": "https://otwarte.miasto.lodz.pl/wp-content/uploads/2025/06/GTFS.zip",
+    "gda": "https://ckan.multimediagdansk.pl/dataset/c24aa637-3619-4dc2-a171-a23eec8f2172/resource/30e783e4-2bec-4a7d-bb22-ee3e3b26ca96/download/gtfsgoogle.zip",
+    "szc": "https://www.zditm.szczecin.pl/storage/gtfs/gtfs.zip",
+    "wro": wroclaw_plan,
+    "waw": "https://mkuran.pl/gtfs/warsaw.zip",
 }
 
 
@@ -104,65 +124,92 @@ def base():
     db = sqlite3.connect(DB, timeout=20)
     db.executescript("""create table if not exists trips(plan, trip, route, head, primary key(plan, trip)) without rowid;
         create table if not exists routes(plan, route, line, tram, primary key(plan, route)) without rowid;
-        create table if not exists stops(plan, nr, stop, name, primary key(plan, nr)) without rowid;
-        create table if not exists times(plan, trip, list, primary key(plan, trip)) without rowid;
+        create table if not exists places(plan, nr, stop, name, lat, lon, primary key(plan, nr)) without rowid;
+        create table if not exists runs(plan, trip, service, list, primary key(plan, trip)) without rowid;
+        create table if not exists days(plan, service, day, primary key(plan, service, day)) without rowid;
         create table if not exists plans(plan primary key, time, url);""")
     return db
 
 
-STEP = struct.Struct("<HHH")       # numer przystanku na trasie, numer w tabeli stops, minuta odjazdu od północy
+STEP = struct.Struct("<HHH")       # numer przystanku na trasie, numer w tabeli places, minuta odjazdu od północy
 
 
-def store_times(db, plan, z):
-    """Godziny na przystankach: jeden krótki zapis na kurs, bo wierszy w paczce bywa ponad milion."""
-    text = lambda n: csv.reader(io.TextIOWrapper(z.open(n), "utf-8-sig", newline=""))
-    rows = text("stops.txt")
+def table(z, name):
+    """Wiersze pliku z paczki jako krotki wybranych kolumn: table(z, "stops.txt")("stop_id", "stop_name")."""
+    rows = csv.reader(io.TextIOWrapper(z.open(name), "utf-8-sig", newline=""))
     head = next(rows)
-    i, j = head.index("stop_id"), head.index("stop_name")
+
+    def pick(*names):
+        at = [head.index(n) if n in head else None for n in names]
+        for r in rows:
+            if r:
+                yield [r[i] if i is not None and i < len(r) else "" for i in at]
+    return pick
+
+
+def service_days(z):
+    """Które kursy jeżdżą od wczoraj do pojutrza: {service_id: {data}}."""
+    today = datetime.now(ZoneInfo("Europe/Warsaw")).date()
+    near = [today + timedelta(days=n) for n in (-1, 0, 1, 2)]
+    out, files = {}, set(z.namelist())
+    if "calendar.txt" in files:
+        week = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+        for service, a, b, *on in table(z, "calendar.txt")("service_id", "start_date", "end_date", *week):
+            for d in near:
+                if a <= d.strftime("%Y%m%d") <= b and on[d.weekday()] == "1":
+                    out.setdefault(service, set()).add(d.strftime("%Y%m%d"))
+    if "calendar_dates.txt" in files:
+        days = {d.strftime("%Y%m%d") for d in near}
+        for service, day, kind in table(z, "calendar_dates.txt")("service_id", "date", "exception_type"):
+            if day in days:
+                (out.setdefault(service, set()).add if kind == "1" else out.get(service, set()).discard)(day)
+    return {k: v for k, v in out.items() if v}
+
+
+def store_times(db, plan, z, service):
+    """Godziny na przystankach: jeden krótki zapis na kurs, bo wierszy w paczce bywa kilka milionów."""
     stops = {}
-    for r in rows:
-        if r and r[i] not in stops:
-            stops[r[i]] = len(stops), r[j]
-    db.executemany("insert into stops values(?,?,?,?)", ((plan, nr, stop, name) for stop, (nr, name) in stops.items()))
+    for stop, name, lat, lon in table(z, "stops.txt")("stop_id", "stop_name", "stop_lat", "stop_lon"):
+        if stop not in stops:
+            stops[stop] = len(stops), name, float(lat or 0), float(lon or 0)
+    db.executemany("insert into places values(?,?,?,?,?,?)", ((plan, x[0], stop, *x[1:]) for stop, x in stops.items()))
 
     def put(trip, data):
-        old = db.execute("select list from times where plan=? and trip=?", (plan, trip)).fetchone()
-        db.execute("insert or replace into times values(?,?,?)", (plan, trip, (old[0] if old else b"") + bytes(data)))
+        old = db.execute("select list from runs where plan=? and trip=?", (plan, trip)).fetchone()
+        db.execute("insert or replace into runs values(?,?,?,?)", (plan, trip, service[trip], (old[0] if old else b"") + bytes(data)))
 
-    rows = text("stop_times.txt")
-    head = next(rows)
-    t, d, a, s, q = (head.index(k) for k in ("trip_id", "departure_time", "arrival_time", "stop_id", "stop_sequence"))
-    trip, data = None, bytearray()
-    for r in rows:
-        if not r or r[s] not in stops or not (r[d] or r[a]):
+    now, data = None, bytearray()
+    for trip, dep, arr, stop, seq in table(z, "stop_times.txt")("trip_id", "departure_time", "arrival_time", "stop_id", "stop_sequence"):
+        if trip not in service or stop not in stops or not (dep or arr):
             continue
-        if r[t] != trip:
-            if trip is not None:
-                put(trip, data)
-            trip, data = r[t], bytearray()
-        h, m = (r[d] or r[a]).split(":")[:2]
-        data += STEP.pack(int(r[q]), stops[r[s]][0], int(h) * 60 + int(m))
-    if trip is not None:
-        put(trip, data)
+        if trip != now:
+            if now is not None:
+                put(now, data)
+            now, data = trip, bytearray()
+        h, m = (dep or arr).split(":")[:2]
+        data += STEP.pack(int(seq), stops[stop][0], int(h) * 60 + int(m))
+    if now is not None:
+        put(now, data)
 
 
 def store_plan(plan, path, url=""):
-    """Wczytuje z paczki GTFS tylko to, co potrzebne, wiersz po wierszu."""
+    """Wczytuje z paczki GTFS tylko to, co potrzebne na najbliższe dni, wiersz po wierszu."""
     db = base()
     try:
         with zipfile.ZipFile(path) as z, db:
-            read = lambda n: csv.DictReader(io.TextIOWrapper(z.open(n), "utf-8-sig", newline=""))
-            db.execute("delete from trips where plan=?", (plan,))
-            db.execute("delete from routes where plan=?", (plan,))
+            days, service = service_days(z), {}
+            for t in ("trips", "routes", "places", "runs", "days"):
+                db.execute(f"delete from {t} where plan=?", (plan,))
             db.executemany("insert or replace into routes values(?,?,?,?)", (
-                (plan, r["route_id"], r["route_short_name"] or r["route_id"], int(r["route_type"] in ("0", "900")))
-                for r in read("routes.txt")))
-            db.executemany("insert or replace into trips values(?,?,?,?)", (
-                (plan, r["trip_id"], r["route_id"], r.get("trip_headsign") or "") for r in read("trips.txt")))
-            db.execute("delete from stops where plan=?", (plan,))
-            db.execute("delete from times where plan=?", (plan,))
+                (plan, route, line or route, int(kind in ("0", "900")))
+                for route, line, kind in table(z, "routes.txt")("route_id", "route_short_name", "route_type")))
+            for trip, route, head, s in table(z, "trips.txt")("trip_id", "route_id", "trip_headsign", "service_id"):
+                if not days or s in days:           # bez kalendarza bierzemy wszystko
+                    service[trip] = s
+                    db.execute("insert or replace into trips values(?,?,?,?)", (plan, trip, route, head))
+            db.executemany("insert into days values(?,?,?)", ((plan, s, d) for s, x in days.items() for d in x))
             if {"stops.txt", "stop_times.txt"} <= set(z.namelist()):
-                store_times(db, plan, z)
+                store_times(db, plan, z, service)
             db.execute("insert or replace into plans values(?,?,?)", (plan, time.time(), url))
     finally:
         db.close()
@@ -171,7 +218,7 @@ def store_plan(plan, path, url=""):
 def db_has_times(plan):
     db = base()
     try:
-        return bool(db.execute("select 1 from times where plan=? limit 1", (plan,)).fetchone())
+        return bool(db.execute("select 1 from runs where plan=? limit 1", (plan,)).fetchone())
     finally:
         db.close()
 
@@ -181,6 +228,7 @@ def refresh_plans():
         try:
             url = url() if callable(url) else url
             db = base()
+            db.executescript("drop table if exists stops; drop table if exists times;")     # dawny układ
             db.execute("pragma journal_mode=wal")      # zapis trwa długo, a czytać trzeba w tym czasie
             row = db.execute("select time, url from plans where plan=?", (plan,)).fetchone()
             db.close()
@@ -192,7 +240,7 @@ def refresh_plans():
                 with urllib.request.urlopen(req, timeout=60) as res:
                     while chunk := res.read(1 << 18):
                         f.write(chunk)
-                        if f.tell() > 90e6:
+                        if f.tell() > 250e6:
                             raise ValueError("za duży plik")
                 f.seek(0)
                 store_plan(plan, f, url)
@@ -202,7 +250,10 @@ def refresh_plans():
 
 def keep_plans_fresh():
     while True:
-        refresh_plans()
+        try:                    # osobny proces: wczytywanie nie spowalnia odpowiedzi strony
+            subprocess.run([sys.executable, os.path.abspath(__file__), "rozklady"], timeout=1800, preexec_fn=lambda: os.nice(10))
+        except Exception as e:
+            print("Rozkłady", type(e).__name__)
         time.sleep(3600)
 
 
@@ -257,19 +308,31 @@ def stamp(text):
         return None
 
 
+def heads(plan, trips):
+    """Kierunki kursów z rozkładu."""
+    db = base()
+    try:
+        return {t: hit[0] for t in trips if (hit := db.execute("select head from trips where plan=? and trip=?", (plan, t)).fetchone())}
+    finally:
+        db.close()
+
+
 def warszawa():
-    for v in json.loads(get("https://mkuran.pl/gtfs/warsaw/vehicles.json"))["positions"]:
+    rows = json.loads(get("https://mkuran.pl/gtfs/warsaw/vehicles.json"))["positions"]
+    head = heads("waw", {str(v.get("trip_id")) for v in rows})
+    for v in rows:
         part = str(v.get("trip_id") or "").split(":")
         line = part[1] if len(part) > 1 else str(v["id"]).split("/")[1]
         yield vehicle(v.get("side_number") or v["id"], line, small_number(line, 80), v["lat"], v["lon"],
-                      track=v.get("bearing"), nr=v.get("side_number"), seen=stamp(v.get("timestamp")))
+                      track=v.get("bearing"), nr=v.get("side_number"), seen=stamp(v.get("timestamp")),
+                      head=head.get(v.get("trip_id")), ride=("waw", v.get("trip_id"), None))
 
 
 def gdansk():
     for v in json.loads(get("https://ckan2.multimediagdansk.pl/gpsPositions?v=2"))["vehicles"]:
         line = str(v.get("routeShortName") or "")
         yield vehicle(v["vehicleId"], line, small_number(line), v["lat"], v["lon"], track=v.get("direction"), kmh=v.get("speed"),
-                      head=v.get("headsign"), delay=v.get("delay"), nr=v.get("vehicleCode"), seen=stamp(v.get("generated")))
+                      head=v.get("headsign"), delay=v.get("delay"), nr=v.get("vehicleCode"), seen=stamp(v.get("generated")), ride=("gda", None, None))
 
 
 def szczecin():
@@ -278,7 +341,7 @@ def szczecin():
         yield vehicle(v["vehicle_id"], v.get("line_number"), v.get("vehicle_type") == "tram", v["latitude"], v["longitude"],
                       track=v.get("bearing"), kmh=v.get("velocity"), head=v.get("direction"), nr=v.get("vehicle_number"),
                       model=v.get("vehicle_model"), next=v.get("next_stop"), delay=None if late is None else -60 * late,
-                      seen=stamp(v.get("updated_at")))
+                      seen=stamp(v.get("updated_at")), ride=("szc", None, None))
 
 
 # nieoficjalny adres mapy MPK: trzeba wymienić linie, o które pytamy; nieznane pomija
@@ -286,9 +349,20 @@ WRO = urlencode([("busList[tram][]", n) for n in range(1, 50)] + [("busList[bus]
                 + [("busList[bus][]", c) for c in "acdkn"]).encode()
 
 
+moves = {}          # wrocławski pojazd -> (szerokość, długość, kiedy, kurs); miasto nie podaje, w którą stronę jedzie
+
+
 def wroclaw():
+    now = time.time()
     for v in json.loads(get("https://mpk.wroc.pl/bus_position", WRO)):
-        yield vehicle(v["k"], v["name"], v["type"] == "tram", v["x"], v["y"])
+        lat, lon, old = v["x"], v["y"], moves.get(v["k"])
+        if not old or now - old[2] > 900:
+            moves[v["k"]] = lat, lon, now, None
+        elif km(old[0], old[1], lat, lon) > .06:
+            moves[v["k"]] = lat, lon, now, bearing(old[0], old[1], lat, lon)
+        yield vehicle(v["k"], v["name"], v["type"] == "tram", lat, lon, ride=("wro", None, None))
+    for k in [k for k, m in moves.items() if now - m[2] > 3600]:
+        del moves[k]
 
 
 CITIES = {
@@ -314,7 +388,7 @@ def clean(city, v, now):
             out["track"] = round(v["track"]) % 360
         if v.get("kmh") is not None:
             out["kmh"] = round(v["kmh"])
-        if v.get("ride") and v["ride"][1]:
+        if v.get("ride"):
             out["ride"] = v["ride"]
         for k in ("head", "nr", "model", "next", "delay"):
             if v.get(k) not in (None, ""):
@@ -359,21 +433,28 @@ UPDATES = {
     "poz": "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGtfsRtFile?file=trip_updates.pb",
     "krT": "https://gtfs.ztp.krakow.pl/TripUpdates_T.pb", "krA": "https://gtfs.ztp.krakow.pl/TripUpdates_A.pb",
     "lod": "https://otwarte.miasto.lodz.pl/wp-content/uploads/2025/06/trip_updates.bin",
+    "gda": "https://ckan2.multimediagdansk.pl/gtfs-rt?feed=tripUpdates", "szc": "https://www.zditm.szczecin.pl/storage/gtfs/gtfs-rt-trips.pb",
 }
-feeds = {p: {"time": 0, "raw": b"", "lock": threading.Lock()} for p in UPDATES}
+# w tych miastach mapa bierze pozycje z innego źródła, a numer kursu jest tylko tu
+WHERE = {"gda": "https://ckan2.multimediagdansk.pl/gtfs-rt?feed=vehiclePositions", "szc": "https://www.zditm.szczecin.pl/storage/gtfs/gtfs-rt-vehicles.pb"}
+feeds = {u: {"time": 0, "raw": b"", "lock": threading.Lock()} for u in (*UPDATES.values(), *WHERE.values())}
 
 
-def updates(plan):
-    f = feeds[plan]
+def feed(url):
+    f = feeds[url]
     with f["lock"]:
         if time.time() - f["time"] >= 15:
             f["time"] = time.time()
             try:
-                f["raw"] = get(UPDATES[plan])
+                f["raw"] = get(url)
             except Exception as e:
                 f["raw"] = b""
-                print("Opóźnienia", plan, type(e).__name__)
+                print("Opóźnienia", url.split("/")[2], type(e).__name__)
         return f["raw"]
+
+
+def updates(plan):
+    return feed(UPDATES[plan]) if plan in UPDATES else b""
 
 
 def signed(n):
@@ -405,18 +486,83 @@ def midnight(minute, now):
     return min(days, key=lambda t: abs(t + minute * 60 - now))
 
 
+def on_route(steps, spots, start, lat, lon, now, course=None):
+    """Miejsce pojazdu na trasie kursu: (koszt, km od trasy, spóźnienie w sekundach, indeks następnego przystanku) albo None."""
+    best, k = None, math.cos(math.radians(lat))
+    xy = [((spots[n][3] - lon) * k * 111.2, (spots[n][2] - lat) * 111.2) for _, n, _ in steps]
+    for i in range(len(steps) - 1):
+        (ax, ay), (bx, by) = xy[i], xy[i + 1]
+        dx, dy = bx - ax, by - ay
+        long = dx * dx + dy * dy
+        if course is not None and long > .0025 and math.cos(math.atan2(dx, dy) - math.radians(course)) < .2:
+            continue                # ta część trasy prowadzi w inną stronę
+        f = min(1, max(0, -(ax * dx + ay * dy) / long)) if long else 0
+        away = math.hypot(ax + f * dx, ay + f * dy)
+        late = now - start - 60 * (steps[i][2] + f * (steps[i + 1][2] - steps[i][2]))
+        cost = away / .06 + abs(late) / 300
+        if not best or cost < best[0]:
+            best = cost, away, late, i if i == 0 and f == 0 else i + 1
+    return best if best and best[1] < .6 else None
+
+
+def guess(db, plan, v, course, now):
+    """Wrocław nie mówi, który to kurs. Szukamy kursu tej linii, który o tej porze jedzie tędy w tę stronę."""
+    best = None
+    day = datetime.fromtimestamp(now, ZoneInfo("Europe/Warsaw")).replace(hour=0, minute=0, second=0, microsecond=0)
+    for d in (day, day - timedelta(days=1)):
+        start = d.timestamp()
+        minute = (now - start) / 60
+        for trip, head, data in db.execute("""select r.trip, t.head, r.list from routes l join trips t on t.plan=l.plan and t.route=l.route
+                join runs r on r.plan=t.plan and r.trip=t.trip join days d on d.plan=r.plan and d.service=r.service and d.day=?
+                where l.plan=? and upper(l.line)=?""", (d.strftime("%Y%m%d"), plan, v["line"])):
+            steps = sorted(STEP.iter_unpack(data))
+            if not steps[0][2] - 5 <= minute <= steps[-1][2] + 20:
+                continue
+            hit = on_route(steps, places(db, plan, steps), start, v["lat"], v["lon"], now, course)
+            if hit and -360 < hit[2] < 1200 and (not best or hit[0] < best[0]):
+                best = hit[0], trip, head
+    return best and best[1:]
+
+
+spots = {}          # (rozkład, numer) -> przystanek; czyszczone, gdy rozkład się zmieni
+
+
+def places(db, plan, steps):
+    mark = db.execute("select time from plans where plan=?", (plan,)).fetchone()
+    if spots.get(plan, {}).get("mark") != mark:
+        spots[plan] = {"mark": mark}
+    mine = spots[plan]
+    for _, n, _ in steps:
+        if n not in mine:
+            mine[n] = db.execute("select stop, name, lat, lon from places where plan=? and nr=?", (plan, n)).fetchone()
+    return mine
+
+
 def ride(id, now=None):
-    """Przystanki kursu z godzinami z rozkładu, opóźnieniem i najbliższym przystankiem."""
+    """Przystanki kursu z godzinami z rozkładu, opóźnieniem i najbliższym przystankiem.
+
+    how mówi, skąd opóźnienie: "city" podaje miasto, "gps" jest policzone z pozycji, "guess" to kurs dobrany przez nas.
+    """
     now = now or time.time()
     v = next((v for v in state.get(id.split(":")[0], {"rows": []})["rows"] if v["id"] == id), None)
     if not v or not v.get("ride"):
         return {"stops": []}
     plan, trip, at = v["ride"]
+    key, head, how = id.split(":")[1][1:], None, "city"
+    if plan in WHERE:
+        hit = next((x for x in realtime(feed(WHERE[plan])) if x["key"] == key), None)
+        trip, at = (hit["trip"], hit["at"]) if hit else (None, None)
     db = base()
     try:
-        row = db.execute("select list from times where plan=? and trip=?", (plan, trip)).fetchone()
+        if plan == "wro":
+            course = next((m[3] for k, m in moves.items() if str(k) == key), None)
+            if course is None:
+                return {"stops": [], "still": True}         # kierunek poznamy, gdy pojazd ruszy
+            trip, head = guess(db, plan, v, course, now) or (None, None)
+            how = "guess"
+        row = db.execute("select list from runs where plan=? and trip=?", (plan, trip)).fetchone()
         steps = sorted(STEP.iter_unpack(row[0])) if row else []
-        names = {n: db.execute("select stop, name from stops where plan=? and nr=?", (plan, n)).fetchone() for _, n, _ in steps}
+        names = places(db, plan, steps)
     finally:
         db.close()
     if not steps:
@@ -432,6 +578,11 @@ def ride(id, now=None):
                 first = seq if first is None else first
         stops.append({"name": names[n][1], "plan": plan_at, "late": late, "seq": seq})
     known = [s["late"] for s in stops if s["late"] is not None]
+    if not known and v.get("lat") is not None:
+        seen = min(now, v.get("seen") or now)
+        hit = on_route(steps, names, start, v["lat"], v["lon"], seen, course if how == "guess" else None)
+        if hit and abs(hit[2]) < 3600:
+            known, at, how = [hit[2]], steps[hit[3]][0], "gps" if how == "city" else how
     if at is None:
         at = first if first is not None else next((s["seq"] for s in stops if s["plan"] >= now), steps[-1][0])
     ahead = [s for s in stops if s["seq"] >= at] or stops[-1:]
@@ -440,5 +591,9 @@ def ride(id, now=None):
         delay = 0
         for s in ahead:
             s["late"] = max(0, s["late"] or 0)
-    return {"delay": None if delay is None else round(delay), "total": len(stops),
+    return {"delay": None if delay is None else round(delay), "how": how if delay is not None else None, "head": head, "total": len(stops),
             "stops": [{"name": s["name"], "plan": round(s["plan"]), "at": round(s["plan"] + (s["late"] if s["late"] is not None else delay or 0))} for s in ahead]}
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["rozklady"]:
+    refresh_plans()
