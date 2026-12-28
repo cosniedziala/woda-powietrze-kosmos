@@ -80,6 +80,8 @@ const ICONS = {
   pump: ['Stacja paliw', { a: round(-8, -9, 10, 18, 1.500) + bar(2, -2, 5.500, -2, 1.700) + bar(5.500, -2.800, 5.500, 5, 1.700) + bar(4.700, 5, 9, 5, 1.700) + bar(8.800, 5.800, 8.800, -4, 1.700) + bar(9.200, -3.500, 5, -8, 1.900), l: box(-6, -7, 6, 5) }],
   ski: ['Narty', { a: dot(3.500, -8, 2.300) + bar(1.500, -5, -2.500, 0, 3.200) + bar(-2.500, 0, 2, 3, 2.400) + bar(2, 2.500, -.5, 6.500, 2.200) + bar(1.500, -4.500, 6.500, -1, 1.700) + bar(-10, 3.500, 8, 10, 1.700) + bar(6.500, -2, 9, 5, 1) }],
   tower: ['Stacja radiowa', { a: 'M-1.200-3L1.200-3 5 10 2.800 10 0 .5-2.800 10-5 10Z' + dot(0, -5, 2.200), s: 'M-4.500-9A6 6 0 0 0-4.500-1M4.500-9A6 6 0 0 1 4.500-1M-8-11.500A10.500 10.500 0 0 0-8 1.500M8-11.500A10.500 10.500 0 0 1 8 1.500' }],
+  cam: ['Kamera na żywo', { a: round(-10, -6, 13, 12, 2.500) + 'M4.500-2L10-5.500 10 5.500 4.500 2Z', l: dot(-3.500, 0, 2.600) }],
+  ear: ['Nasłuch radiowy', { s: 'M-8.500 3V0A8.500 8.500 0 0 1 8.500 0V3', a: round(-10.500, 1, 5, 8.500, 1.800) + round(5.500, 1, 5, 8.500, 1.800) }],
   leaf: ['Roślina', { a: 'M9-9C-2-9.500-8-5-7.500 4L-9.500 8.500-7.500 9.500-5.500 5.500C4 6.500 9.500 1 9-9Z', l: bar(-6, 5.500, 4.500, -5, 1.200) }],
   shroom: ['Grzyb', { a: 'M-10 1C-10-6-5-9.500 0-9.500S10-6 10 1ZM-3 2L3 2 4 9.500-4 9.500Z', l: dot(-4.500, -3, 1.500) + dot(1, -5.500, 1.500) + dot(5.500, -2.200, 1.300) }],
   bird: ['Ptak', { a: 'M-10 4L-3 1C-3-5 0-8 4-8 6-8 7-7 7.500-5.500L11-4.500 7.500-3C7.500 3 4 6.500-1 6.500-4 6.500-7 5.500-10 4Z' + bar(0, 6, 0, 10, 1.300) + bar(3, 5.500, 3, 10, 1.300), l: dot(4.700, -5.300, 1) }],
@@ -124,7 +126,7 @@ function ship(p) {
 const LIFE = { Plantae: 'leaf', Fungi: 'shroom', Protozoa: 'shroom', Aves: 'bird', Mammalia: 'paw', Insecta: 'bug', Arachnida: 'bug' };
 const EVENT = { wildfires: 'flame', severeStorms: 'storm', volcanoes: 'volcano', seaLakeIce: 'ice', snow: 'ice', floods: 'wave' };
 const LAYER = { orbit: 'sat', stars: 'spark', air: 'jet', sea: 'cargo', city: 'tramF', rail: 'fast', rain: 'rain', temp: 'thermo', warn: 'alert', bike: 'bike', river: 'gauge', smog: 'smog', sonde: 'sonde', quake: 'quake', nature: 'storm', wind: 'wind', metar: 'sock', wave: 'wave',
-  pollen: 'flower', sensor: 'house', wiki: 'book', ev: 'bolt', fuel: 'pump', ski: 'ski', wild: 'paw', radio: 'tower', iss: 'station', gps: 'gps', fire: 'flame', rocket: 'rocket' };
+  pollen: 'flower', sensor: 'house', wiki: 'book', ev: 'bolt', fuel: 'pump', ski: 'ski', wild: 'paw', radio: 'tower', cam: 'cam', sdr: 'ear', gps: 'gps', fire: 'flame', rocket: 'rocket' };
 function of(p) {              // ikona dowolnego obiektu z mapy
   if (p.L === 'air') return plane(p); if (p.L === 'sea') return ship(p); if (p.L === 'city') return p.type === 'tram' ? 'tram' : 'bus'; if (p.L === 'rail') return p.kind === 'fast' || p.kind === 'coach' ? p.kind : 'local';
   if (p.L === 'wild') return LIFE[p.kind] || 'beast'; if (p.L === 'nature') return EVENT[p.kind] || 'spark'; return LAYER[p.L] || 'spark';

@@ -7,7 +7,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import city, extra, klucze, rail, vessel
+import city, extra, klucze, live, rail, vessel
+extra.FEEDS.update(live.FEEDS)
 try:                        # kolejne warstwy z osobnego pliku, opcjonalnie
     import extra2
     extra.FEEDS.update(getattr(extra2, "FEEDS", {}))

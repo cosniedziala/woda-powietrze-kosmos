@@ -35,3 +35,8 @@ test('zapis ze starszej wersji albo uszkodzony', () => {
   for (const bad of [null, 5, 'x', [], { air: null, hidden: 'x' }]) assert.deepEqual(F.restore(bad), F.fresh());
   assert.equal(F.restore({ air: { lo: 500 } }).air.hi, F.TOP); assert.deepEqual(F.restore({ air: { lo: 500 } }).rail, F.fresh().rail);
 });
+test('kamery i nasłuch', () => {
+  const cam = { L: 'cam', id: 'c', kind: 'road' }, sdr = { L: 'sdr', id: 'x', bands: { air: ['A'], iss: [] } };
+  assert.ok(F.passes(cam, F.fresh())); assert.ok(!F.passes(cam, rules({ cam: { off: ['road'] } })));
+  assert.ok(F.passes(sdr, rules({ sdr: { off: ['air'] } }))); assert.ok(!F.passes(sdr, rules({ sdr: { off: ['air', 'iss'] } }))); assert.equal(F.active(rules({ cam: { off: ['sea'] } })), 1);
+});

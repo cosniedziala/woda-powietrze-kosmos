@@ -185,14 +185,15 @@ function card() {
   $('route').hidden = $('fly').hidden = $('plan').hidden = $('links').hidden = true; $('info').hidden = false;
   if (picked.rec) {
     const s = picked, o = look(s, new Date(), true); if (!o) return;
-    WPK.badge(iconOf(s), NAMES[s.nr] ? '#ff8a5c' : '#ffe9a8'); WPK.mapsAt(o); WPK.more('https://www.n2yo.com/satellite/?s=' + s.nr, iconOf(s) === 'stage' ? 'Więcej o tej rakiecie' : NAMES[s.nr] ? 'Więcej: ' + s.name : 'Więcej o satelicie');
+    WPK.badge(iconOf(s), NAMES[s.nr] ? '#ff8a5c' : '#ffe9a8'); WPK.mapsAt(o); if (s.nr === 25544) { WPK.ear(o, 'iss', 2000); $('a-cam').hidden = false; }
+    WPK.more('https://www.n2yo.com/satellite/?s=' + s.nr, iconOf(s) === 'stage' ? 'Więcej o tej rakiecie' : NAMES[s.nr] ? 'Więcej: ' + s.name : 'Więcej o satelicie');
     $('cname').textContent = s.name; $('ctype').textContent = WHAT[s.nr] || (/ R\/B/.test(s.raw) ? 'Człon rakiety na orbicie' : 'Satelita') + ', wystrzelony w ' + s.year;
     $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
     $('calt').textContent = num(o.up) + ' km'; $('cspd').textContent = num(o.kmh) + ' km/h'; $('cdist').textContent = num(o.km) + ' km';
     $('near').textContent = o.alt < 0 ? 'Pod horyzontem' : `${Math.round(o.alt)}° nad horyzontem, patrz na ${dir(o.az)}`;
     const key = s.nr + ':' + Math.floor(Date.now() / 6e5); if (ownFor !== key) { ownFor = key; own = pass(s, new Date(), 48, false); }
     const seen = o.alt > 10 ? (sunAlt > -5 ? 'Jest za jasno, żeby go zobaczyć.' : lit(o.pos, sunVec) ? 'Świeci w słońcu, można go dostrzec gołym okiem.' : 'Jest w cieniu Ziemi, więc nie widać.') : '';
-    $('info').textContent = seen || (own ? `Nad Tobą ${day(own.a)} o ${clock(own.a)}, do ${Math.round(own.top)}° nad horyzontem.` : 'Przez 2 dni nie przeleci nad Tobą.');
+    $('info').textContent = seen || (own ? `Nad Tobą ${day(own.a)} o ${clock(own.a)}, do ${Math.round(own.top)}° nad horyzontem.` : 'Przez 2 dni nie przeleci nad Tobą.') + (s.nr === 25544 && !$('a-ear').hidden ? ' W radiu jest zwykle cisza: głos słychać głównie podczas łączności ze szkołami.' : '');
   } else {
     const p = bodies.find(x => x.id === picked.id), t = new Date();
     WPK.badge('globe', p.color); WPK.mapsAt({ lat: p.dec, lon: (p.ra - A.SiderealTime(t)) * 15 }); WPK.more('https://pl.wikipedia.org/wiki/' + encodeURIComponent(p.name), 'Więcej: ' + p.name);
@@ -228,6 +229,8 @@ WPK.space = {
     if (planets) flatMap ? drawSun(boxes) : drawPlanets(c, boxes); if (orbit) flatMap ? drawWorld(boxes) : drawDots(c, boxes); ring();
   },
   hit(x, y, d) { let best = null; for (const s of shown) { const k = Math.hypot(s.x - x, s.y - y) + 3; if (k < Math.min(d, 26)) { d = k; best = s.it; } } return best; },
+  search: w => sats.filter(s => wanted(s) && (s.name + ' ' + s.raw).toLowerCase().includes(w)).map(s => ({ id: 'orb:' + s.nr, name: s.name, note: 'Satelity', sign: [iconOf(s), '#ff8a5c'], rank: s.name.toLowerCase() === w ? 0 : 1 })),
+  goTo(nr) { const s = sats.find(s => s.nr === nr); if (!s) return null; picked = s; return look(s, new Date(), true); },
   select(it) { picked = it; }, picked: () => picked, status,
   card, moved() { bodiesAt = starsAt = 0; ownFor = ''; if (sats.length) plan(); },
 };

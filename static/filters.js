@@ -19,7 +19,7 @@ const fresh = () => ({
   city: { offCity: [], offType: [], lines: '' },
   rail: { off: [], late: false, text: '' },
   ski: { open: false }, ev: { min: 0 }, river: { hot: false }, quake: { min: 2.5 }, bike: { full: false },
-  orbit: { off: [] },
+  orbit: { off: [] }, cam: { off: [] }, sdr: { off: [] },
   hidden: [], only: {},
 });
 // zapisane ustawienia mogą pochodzić ze starszej wersji, więc uzupełniamy braki
@@ -64,6 +64,8 @@ function own(p, f) {                  // filtry danej warstwy
   if (p.L === 'ev') return p.val >= f.ev.min;
   if (p.L === 'river') return !f.river.hot || p.lvl >= 2;
   if (p.L === 'quake') return p.val >= f.quake.min;
+  if (p.L === 'cam') return !f.cam.off.includes(p.kind);
+  if (p.L === 'sdr') return Object.keys(p.bands).some(b => !f.sdr.off.includes(b));
   if (p.L === 'bike') return !f.bike.full || p.val > 0;
   return true;
 }
@@ -75,7 +77,7 @@ function passes(p, f) {
 }
 function active(f) {                  // ile rzeczy jest teraz ograniczonych
   const d = fresh(); let n = f.hidden.length + Object.values(f.only).filter(Boolean).length;
-  for (const L of ['air', 'sea', 'city', 'rail', 'ski', 'ev', 'river', 'quake', 'bike', 'orbit']) for (const k in d[L]) if (JSON.stringify(d[L][k]) !== JSON.stringify(f[L][k])) n++;
+  for (const L of ['air', 'sea', 'city', 'rail', 'ski', 'ev', 'river', 'quake', 'bike', 'orbit', 'cam', 'sdr']) for (const k in d[L]) if (JSON.stringify(d[L][k]) !== JSON.stringify(f[L][k])) n++;
   return n;
 }
 root.WPKF = { CLASSES, classOf, shipKind, TOP, FAST, fresh, restore, groupOf, brandOf, passes, active, words };

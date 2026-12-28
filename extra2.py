@@ -1,4 +1,4 @@
-"""Druga porcja warstw: lotniska, wiatr, fale, pyłki, ISS, GPS, narty, Wikipedia, stacje, przyroda, czujniki, pożary, rakiety, radio.
+"""Druga porcja warstw: lotniska, wiatr, fale, pyłki, GPS, narty, Wikipedia, stacje, przyroda, czujniki, pożary, rakiety, radio.
 
 Format punktów i klasa Feed są w extra.py. Czasy ważności są dobrane do limitów podanych przez źródła.
 """
@@ -229,21 +229,6 @@ def radio():                # na stronie https zagra tylko strumień https
 
 
 # ---------- ciekawostki ----------
-WAY = {"N": "na północy", "NE": "na północnym wschodzie", "E": "na wschodzie", "SE": "na południowym wschodzie", "S": "na południu", "SW": "na południowym zachodzie", "W": "na zachodzie", "NW": "na północnym zachodzie"}
-
-
-def side(x):                # źródło bywa dokładniejsze, np. ENE
-    return WAY.get(x) or WAY.get((x or "")[-2:]) or ""
-
-
-def station(lat, lon):
-    sat = load("https://starport.im/api/passes", lat=round(lat, 1), lon=round(lon, 1), hours=96)["satellites"][0]
-    good = [(stamp(p["start"]), p) for p in sat.get("passes", []) if p["durationSeconds"] >= 60 and stamp(p["end"]) > time.time()]
-    text = [f"{when(t)}, przez {times(max(1, round(p['durationSeconds'] / 60)), 'minutę', 'minuty', 'minut')}. Pojawi się {side(p.get('startDirection'))}, najwyżej {pl(p['peakElevationDeg'])}° nad horyzontem" for t, p in good[:4]]
-    yield point("iss:next", lat, lon, "Stacja kosmiczna nad Tobą", "ISS " + datetime.fromtimestamp(good[0][0], HERE).strftime("%d.%m %H:%M") if good else "ISS: brak", 0,
-                (["Widać ją gołym okiem, gdy nie ma chmur"] + text) if good else ["Przez 4 dni nie będzie jej widać"])
-
-
 def jamming():
     d = load("https://starport.im/api/interference")
     for c in d["cells"]:
@@ -286,4 +271,4 @@ FEEDS = {
     "sensor": Feed("sensor", sensors, 300, retry=300, keep=3600), "radio": Feed("radio", radio, 86400, retry=3600, keep=30 * 86400),
     "gps": Feed("gps", jamming, 900, retry=300, keep=6 * 3600), "fire": Feed("fire", fires, 900, retry=300), "rocket": Feed("rocket", rockets, 1800, retry=1800, keep=12 * 3600),
 }
-NEAR = {"wiki": Spots(wiki, .05, 86400), "wild": Spots(wild, .2, 3600), "iss": Spots(station, .1, 3 * 3600)}
+NEAR = {"wiki": Spots(wiki, .05, 86400), "wild": Spots(wild, .2, 3600)}

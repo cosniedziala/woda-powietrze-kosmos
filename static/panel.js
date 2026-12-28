@@ -24,7 +24,7 @@ function part(id, title, ...kids) {    // na małym ekranie filtry są zwinięte
   d.ontoggle = () => { shut.delete('-' + id); shut.delete('+' + id); shut.add((d.open ? '+' : '-') + id); };
   return d;
 }
-const GROUPS = [['Na żywo', ['air', 'sea', 'city', 'rail']], ['Pogoda', ['rain', 'temp', 'warn']], ['Okolica', ['bike', 'river', 'smog']], ['Ciekawostki', ['sonde', 'quake', 'nature']], ['Kosmos', ['orbit', 'stars']]];
+const GROUPS = [['Na żywo', ['air', 'sea', 'city', 'rail']], ['Kamery na żywo', []], ['Radio i nasłuch', []], ['Pogoda', ['rain', 'temp', 'warn']], ['Okolica', ['bike', 'river', 'smog']], ['Ciekawostki', ['sonde', 'quake', 'nature']], ['Kosmos', ['orbit', 'stars']]];
 for (const [title, id] of app.groups) { const g = GROUPS.find(x => x[0] === title); g ? g[1].push(id) : GROUPS.push([title, [id]]); }
 const m = n => WPK.num(n) + ' m', v = n => WPK.num(n) + ' km/h';
 
@@ -58,6 +58,9 @@ function build() {
     chips(chip('Tylko spóźnione o 5 minut i więcej', f.rail.late, () => { f.rail.late = !f.rail.late; redo(); })),
     entry('Nazwa lub najbliższa stacja', f.rail.text, 'np. IC, Gniezno', x => f.rail.text = x)));
   if (on.orbit) out.push(part('orbit', 'Filtry satelitów', chips(...[['station', 'Stacje i teleskop', 'station'], ['sat', 'Satelity', 'sat'], ['stage', 'Człony rakiet', 'stage']].map(([k, name, icon]) => chip(name, !f.orbit.off.includes(k), () => { toggle(f.orbit.off, k); redo(); }, undefined, icon)))));
+  const kinds = (L, title, list) => on[L] && out.push(part(L, title, chips(...list.map(([k, name, color]) => chip(name, !f[L].off.includes(k), () => { toggle(f[L].off, k); redo(); }, color)))));
+  kinds('cam', 'Filtry kamer', [['road', 'Drogi', '#ffcf5c'], ['sea', 'Morze i porty', '#7fd3e6'], ['hill', 'Góry', '#c9e2a0'], ['town', 'Miasta i inne', '#f3efe6']]);
+  kinds('sdr', 'Filtry nasłuchu', [['air', 'Samoloty', '#9fe3ff'], ['sea', 'Statki', '#7fe0c3'], ['iss', 'ISS i radioamatorzy', '#ffe9a8']]);
   if (on.stars) out.push(el('p', { className: 'hint' }, 'Gwiazdy i planety widać na radarze: środek to niebo nad głową, brzeg to horyzont. Na mapie ta warstwa pokazuje, gdzie jest noc.'));
   const rest = [on.ski && chip('Tylko czynne stoki', f.ski.open, () => { f.ski.open = !f.ski.open; redo(); }),
     on.river && chip('Tylko rzeki powyżej stanu ostrzegawczego', f.river.hot, () => { f.river.hot = !f.river.hot; redo(); }),

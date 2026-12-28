@@ -1,5 +1,5 @@
 /* Dodatkowe warstwy punktowe. Każda: id, group (część panelu), name, every (co ile sekund odświeżać), credit (źródło).
-   whole = pobierz całość naraz, close = pytaj dopiero, gdy widać mniej niż tyle km od środka, home = licz dla miejsca domowego,
+   whole = pobierz całość naraz, close = pytaj dopiero, gdy widać mniej niż tyle km od środka,
    area = znak większy niż punkt, stamp = słowo przed czasem na karcie.
    color(p) = kolor znaku i ikony na karcie, kształty są w ikony.js.
    draw(g, p, x, y, z, picked, project) rysuje znak i zwraca { r, label, show }; bez draw jest kółko w kolorze oceny. */
@@ -44,12 +44,15 @@ WPKL.push(
   { id: 'wild', group: 'Okolica', name: 'Zwierzęta i rośliny', every: 1800, close: 90, stamp: 'Zauważono ', credit: `Przyroda: ${link('https://www.inaturalist.org', 'iNaturalist')}`,
     color: p => ({ Plantae: '#7ccf6a', Fungi: '#d9a27a', Protozoa: '#d9a27a', Aves: '#7fc0ff', Mammalia: '#ffb14d', Insecta: '#ffe06b', Arachnida: '#ffe06b' })[p.kind] || '#d5c6ff',
     draw(g, p, x, y, z) { const r = z > 10 ? 10 : 4; WPKI.sign(g, WPKI.of(p), x, y, r, this.color(p)); return { r, show: z > 10.5 }; } },
-  { id: 'radio', group: 'Okolica', name: 'Radio', every: 7200, credit: `Radio: ${link('https://www.radio-browser.info', 'Radio Browser')}`,
+  { id: 'radio', group: 'Radio i nasłuch', name: 'Stacje radiowe', every: 7200, credit: `Radio: ${link('https://www.radio-browser.info', 'Radio Browser')}`,
     color: p => '#ff9fc2',
     draw(g, p, x, y, z) { g.translate(x, y); const k = z > 8 ? 1 : .6; g.scale(k, k); WPKI.draw(g, 'tower', this.color(p)); return { r: 11, show: z > 7 }; } },
-  { id: 'iss', group: 'Kosmos', name: 'Przeloty ISS nad Tobą', every: 1800, home: true, stamp: '', credit: `Przeloty ISS: ${link('https://starport.im', 'Starport')}`,
-    color: p => '#ffe9a8',
-    draw(g, p, x, y, z) { g.translate(x, y - 24); g.scale(1.3, 1.3); WPKI.draw(g, 'station', this.color(p)); return { r: 16, show: true }; } },
+  { id: 'cam', group: 'Kamery na żywo', name: 'Kamery na żywo', every: 3600, stamp: '', credit: `Kamery: © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}`,
+    color: p => ({ road: '#ffcf5c', sea: '#7fd3e6', hill: '#c9e2a0' })[p.kind] || '#f3efe6',
+    draw(g, p, x, y, z) { const r = z > 9 ? 10 : 4; WPKI.sign(g, 'cam', x, y, r, this.color(p)); return { r, show: z > 11 }; } },
+  { id: 'sdr', group: 'Radio i nasłuch', name: 'Nasłuch', every: 3600, stamp: '', credit: `Nasłuch: ${link('https://www.receiverbook.de', 'Receiverbook')} i właściciele odbiorników`,
+    color: p => p.bands.air ? '#9fe3ff' : p.bands.sea ? '#7fe0c3' : '#ffe9a8',
+    draw(g, p, x, y, z) { const r = z > 5 ? 10 : 4; WPKI.sign(g, 'ear', x, y, r, this.color(p)); return { r, show: z > 7 }; } },
   { id: 'gps', group: 'Ciekawostki', name: 'Zakłócenia GPS', every: 600, whole: true, area: true, credit: `GPS: ${link('https://starport.im', 'Starport')}, contains information from ${link('https://adsb.lol', 'adsb.lol')} (${link('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL')})`,
     draw(g, p, x, y, z, yes, project) { const s = p.size / 2, c = LEVEL[p.lvl]; g.beginPath(); for (const [a, b] of [[-s, -s], [s, -s], [s, s], [-s, s]]) { const q = project({ lat: p.lat + a, lon: p.lon + b }); g.lineTo(q.x, q.y); } g.closePath(); g.fillStyle = c; g.globalAlpha = p.lvl ? .22 : .07; g.fill(); g.globalAlpha = .7; g.strokeStyle = c; g.lineWidth = 1; g.stroke(); return { r: 4, show: z > 3 }; } },
   { id: 'fire', group: 'Ciekawostki', name: 'Pożary z satelity', every: 600, stamp: 'Widziane ', credit: `Pożary: Source: ${link('https://kanari.io', 'kanari.io')} (CC BY 4.0)`,

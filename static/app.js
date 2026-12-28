@@ -21,6 +21,7 @@ for (const x of window.WPKL || []) POINTS[x.id] ??= [x.name, x.every, x.whole, x
 const NAMES = { air: 'Samoloty', sea: 'Statki', city: 'Tramwaje i autobusy', rail: 'Pociągi i autokary', rain: 'Deszcz', orbit: 'Satelity', stars: 'Gwiazdy i planety', ...Object.fromEntries(Object.entries(POINTS).map(([k, x]) => [k, x[0]])) };
 const extra = Object.fromEntries(Object.keys(POINTS).map(L => [L, { items: new Map(), at: -1e9, key: '', busy: false, ok: true, wait: 0 }]));
 let on = store.get('warstwy', null) || { ...store.get('layers', {}), air: true, sea: true, city: true, rail: true };
+if ('iss' in on) { if (on.iss) on.orbit = true; delete on.iss; }      // dawna warstwa stawiała znak ISS nad domem, prawdziwa stacja jest w satelitach
 let rules = WPKF.restore(store.get('filters', null));
 const find = id => { if (id == null) return; for (const f of Object.values(fleets)) if (f.has(id)) return f.get(id); for (const e of Object.values(extra)) if (e.items.has(id)) return e.items.get(id); };
 const visible = p => p.id === picked || WPKF.passes(p, rules);
@@ -262,7 +263,7 @@ function seaRoute(p, v) {     // skąd i dokąd; zwraca dopiski pod trasą
 }
 function picture(f) {         // zdjęcie z Wikimedia Commons, zawsze z autorem i licencją
   $('photo').hidden = !f; if (!f || $('photo').dataset.src === f.src || !/^https:\/\/[a-z]+\.wikimedia\.org\//.test(f.src) || !/^https:\/\/commons\.wikimedia\.org\//.test(f.link)) return;
-  $('photo').dataset.src = f.src; const i = $('photo').querySelector('img'); i.width = f.w; i.height = f.h; i.src = f.src; i.onerror = () => { $('photo').hidden = true; const v = vessels.get(picked); if (v) v.photo = null; };
+  $('photo').dataset.src = f.src; const i = $('photo').querySelector('img'); i.width = f.w; i.height = f.h; i.alt = 'Zdjęcie statku'; i.src = f.src; i.onerror = () => { $('photo').hidden = true; const v = vessels.get(picked); if (v) v.photo = null; };
   $('photo').querySelector('a').href = f.link; $('photo').querySelector('figcaption').textContent = `Fot. ${f.by}, ${f.licence}, Wikimedia Commons`;
 }
 function seaCard(p) {
@@ -424,7 +425,7 @@ function railCard(p) {
 function pollPoints() {
   const seen = area();
   for (const L in POINTS) {
-    const s = extra[L], [, every, whole, more = {}] = POINTS[L], a = more.home ? { ...home, km: 10 } : seen; if (!on[L] || s.busy || demo) continue;
+    const s = extra[L], [, every, whole, more = {}] = POINTS[L], a = seen; if (!on[L] || s.busy || demo) continue;
     s.far = more.close && a.km > more.close; if (s.far) { s.items.clear(); s.key = ''; s.at = Math.max(s.at, 0); s.ok = true; continue; }
     const km = whole ? 21000 : Math.min(1200, Math.max(10, a.km * 1.2)), grid = km / 1100, lon = ((a.lon + 540) % 360) - 180;
     const key = whole ? 'all' : [Math.round(a.lat / grid), Math.round(lon / grid), Math.round(Math.log2(km) * 2)].join();
@@ -432,7 +433,7 @@ function pollPoints() {
     s.busy = true;
     fetch(`api/points?layer=${L}&lat=${a.lat.toFixed(3)}&lon=${lon.toFixed(3)}&r=${km.toFixed(0)}`, { signal: AbortSignal.timeout(28000) })
       .then(async r => { if (!r.ok) throw 0; return r.json(); })
-      .then(d => { s.items = new Map(d.items.map(p => [p.id, { ...p, L, ...more.home && { lat: home.lat, lon: home.lon } }])); s.ok = d.ok || d.items.length > 0; s.wait = d.wait; })
+      .then(d => { s.items = new Map(d.items.map(p => [p.id, { ...p, L }])); s.ok = d.ok || d.items.length > 0; s.wait = d.wait; })
       .catch(() => { s.ok = false; }).finally(() => { s.busy = false; s.at = now(); s.key = key; card(); draw(); });
   }
 }
@@ -477,7 +478,7 @@ function drawPoints(boxes) {
       if (yes) { g.strokeStyle = '#f3efe6'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r + 7, 0, 7); g.stroke(); }
       if (!show || !name) continue;
       g.font = F600; const w = g.measureText(name).width, gap = r + (yes ? 11 : 5), b = [x + gap - 1, y - 9, x + gap + w + 3, y + 9];
-      if (yes || more?.home || free(boxes, b)) { boxes.push(b); text(name, x + gap, y + 5, '#f3efe6', F600); }
+      if (yes || free(boxes, b)) { boxes.push(b); text(name, x + gap, y + 5, '#f3efe6', F600); }
     }
     shown.push(...list.filter(s => !s.skip));
   }
@@ -487,9 +488,31 @@ function pointCard(p) {
   $('near').textContent = p.L === 'temp' ? `${p.val.toLocaleString('pl-PL')}°C` : p.L === 'river' ? 'Stan wody ' + p.tag : p.L === 'sonde' ? 'Wysokość ' + p.tag : p.info[0] || '';
   const info = ['temp', 'river', 'sonde'].includes(p.L) ? p.info : p.info.slice(1);
   $('info').textContent = [...info, p.seen && (POINTS[p.L][3]?.stamp ?? (p.L === 'quake' || p.L === 'nature' ? '' : 'Pomiar ')) + ago(Date.now() / 1000 - p.seen)].filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('\n'); $('info').hidden = !$('info').textContent;
-  if (/^https:\/\//.test(p.link || '')) more(p.link, p.L === 'rocket' ? 'Więcej o starcie' : p.L === 'sonde' ? 'Więcej o balonie' : 'Więcej u źródła');
+  if (p.L === 'cam') snap(p); const web = p.L === 'cam' || p.L === 'sdr';
+  if ((web ? /^https?:\/\// : /^https:\/\//).test(p.link || '')) more(p.link, p.L === 'cam' ? 'Otwórz kamerę' : p.L === 'sdr' ? 'Posłuchaj' : p.L === 'rocket' ? 'Więcej o starcie' : p.L === 'sonde' ? 'Więcej o balonie' : 'Więcej u źródła');
   $('a-play').hidden = !p.audio; $('a-play').textContent = playing === p.id ? 'Zatrzymaj radio' : 'Włącz radio';
 }
+const blind = new Set();      // kamery, których obraz się nie wczytał
+function snap(p) {            // gdy kamera podaje sam obraz, pokazujemy go na karcie i odświeżamy co minutę
+  if (!p.photo || blind.has(p.id)) return; const src = p.photo + (p.photo.includes('?') ? '&' : '?') + 'm=' + Math.floor(Date.now() / 6e4); $('photo').hidden = false; if ($('photo').dataset.src === src) return;
+  const i = $('photo').querySelector('img'), fresh = !$('photo').dataset.src?.startsWith(p.photo); $('photo').dataset.src = src; if (fresh) i.removeAttribute('src'); i.removeAttribute('width'); i.removeAttribute('height'); i.referrerPolicy = 'no-referrer'; i.alt = 'Obraz z kamery'; i.src = src;
+  i.onerror = () => { blind.add(p.id); if (picked === p.id) $('photo').hidden = true; }; $('photo').querySelector('a').href = p.link; $('photo').querySelector('figcaption').textContent = 'Obraz z kamery, odświeżany co minutę';
+}
+
+/* ---------- nasłuch: najbliższy publiczny odbiornik, który może słyszeć obiekt ---------- */
+let ears = null, earsAt = -1e9;
+async function findEars() {
+  if (demo || now() - earsAt < (ears ? 21600 : 60)) return; earsAt = now();
+  try { const r = await fetch('api/points?layer=sdr&lat=52&lon=19&r=21000', { signal: AbortSignal.timeout(28000) }); const d = await r.json(); if (r.ok && d.items.length) { ears = d.items; card(); reveal(); } } catch {}
+}
+function ear(at, band, reach) {
+  $('a-ear').hidden = true; findEars(); let best = null, d = reach;
+  for (const e of ears || []) if (e.bands[band]) { const km = polar(at, e).km; if (km < d) { d = km; best = e; } }
+  if (!best || !/^https?:\/\//.test(best.link)) return false;
+  const list = best.bands[band], b = document.createElement('b'), s = document.createElement('small'); b.textContent = band === 'iss' ? 'Nasłuch 145,8 MHz' : 'Posłuchaj radia w tej okolicy';
+  s.textContent = `${best.name}, ${num(d)} km stąd.` + (list.length ? ` Po wejściu wybierz: ${list.slice(0, 3).join(' albo ')}` : ''); $('a-ear').replaceChildren(b, s); $('a-ear').href = best.link; $('a-ear').hidden = false; return true;
+}
+const airReach = p => p.alt > 100 ? Math.min(350, 3.2 * (Math.sqrt(p.alt) + 4)) : 25;     // fale tego pasma nie sięgają za horyzont
 let player = null, playing = null;
 function play(p) {            // jedna stacja naraz, gra dalej po zamknięciu karty
   const stop = playing === p.id; player?.pause(); if (player) player.src = ''; player = playing = null;
@@ -863,14 +886,15 @@ function mapsAt(at) {         // Google Maps z pinezką dokładnie tam, gdzie ob
   $('a-map').hidden = !at; if (at) $('a-map').href = `https://www.google.com/maps/search/?api=1&query=${at.lat.toFixed(5)},${(((at.lon + 540) % 360) - 180).toFixed(5)}`;
 }
 function card() {
-  $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('a-info').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
+  $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('a-info').hidden = $('a-ear').hidden = $('a-cam').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
   status();
   if (WPK.space?.picked()) { $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
   const p = find(picked); $('card').hidden = !p; if (!p) { follow = false; return; }
   badge(...signOf(p)); mapsAt(where(p));
   $('route').hidden = $('fly').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
   $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
-  if (p.L === 'sea') return seaCard(p); if (p.L === 'city') return cityCard(p); if (p.L === 'rail') return railCard(p); if (p.L !== 'air') return pointCard(p);
+  if (p.L === 'sea') { ear(where(p), 'sea', 80); return seaCard(p); } if (p.L === 'city') return cityCard(p); if (p.L === 'rail') return railCard(p); if (p.L !== 'air') return pointCard(p);
+  ear(where(p), 'air', airReach(p));
   $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
   $('cname').textContent = p.call || p.reg || 'Bez znaku';
   $('ctype').textContent = [lineOf(p)?.name || flights.get(p.id + p.call)?.route?.airline, p.desc || p.type, p.reg].filter(Boolean).join(', ') || 'Typ nieznany';
@@ -909,7 +933,7 @@ function loadSpace() {         // rachunki nieba są duże, więc dopiero gdy kt
   spaceLoading ??= Promise.all([add('vendor/astronomy.js'), add('vendor/satellite.js')]).then(() => add('space.js')).then(() => WPK.space.start())
     .then(() => { card(); draw(); }).catch(e => { console.error(e); spaceLoading = null; });
 }
-window.WPK = { ver: VER, badge, mapsAt, more, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
+window.WPK = { ver: VER, badge, mapsAt, more, ear, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
 
 /* ---------- dla panelu: warstwy, filtry, ukrywanie, szukanie ---------- */
 const labelOf = p => p.L === 'rail' ? p.line : p.L === 'city' ? `${RIDE[p.type][1]} ${p.line}` : p.L === 'air' || p.L === 'sea' ? p.call || p.reg || p.type || 'Bez nazwy' : p.name;
@@ -943,9 +967,11 @@ WPK.app = {
       const hay = [name, note, p.reg, p.type, p.nr, p.line, p.id].filter(Boolean).join(' ').toLowerCase(); if (hay.includes(w)) out.push({ id: p.id, name, note, sign: signOf(p), rank: (p.line || '').toLowerCase() === w ? 0 : name.toLowerCase().startsWith(w) ? 1 : 2 });
     };
     for (const L in fleets) if (on[L]) fleets[L].forEach(add); for (const L in extra) if (on[L]) extra[L].items.forEach(add);
+    if (on.orbit) out.push(...WPK.space?.search(w) || []);
     return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'pl', { numeric: true })).slice(0, 12);
   },
   goTo(id) {
+    if (String(id).startsWith('orb:')) { const at = WPK.space.goTo(+id.slice(4)); if (at) { choose(null); WPK.space.goTo(+id.slice(4)); if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.min(map.getZoom(), 3.5), duration: calm ? 0 : 700 }); card(); draw(); } return; }
     const p = find(id); if (!p) return; const at = where(p); choose(id);
     if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.max(map.getZoom(), p.L === 'city' || p.L === 'bike' ? 14 : p.L === 'sea' || p.L === 'rail' ? 10 : POINTS[p.L]?.[3]?.close || ['ev', 'fuel', 'sensor'].includes(p.L) ? 13 : 7), duration: calm ? 0 : 700 });
     else setRange(Math.max(range, polar(hub(), at).km * 1.1));

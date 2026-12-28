@@ -30,6 +30,7 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 - `city.py`: komunikacja miejska (GTFS i GTFS-Realtime)
 - `rail.py`: pociągi i autokary z [Transitous](https://transitous.org/sources/); pozycja jest liczona z trasy i opóźnienia, nie z GPS
 - `extra.py`, `extra2.py`: pozostałe warstwy
+- `live.py`: kamery na żywo z OpenStreetMap i publiczne odbiorniki radiowe z Receiverbook; program tylko prowadzi na strony właścicieli
 - `static/ikony.js`: kształty ikon i dobór ikony do rodzaju samolotu, statku, pojazdu i punktu
 - `static/filters.js`: filtry i ukrywanie, `static/warstwy2.js`: opis i wygląd dodatkowych warstw
 
