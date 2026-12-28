@@ -24,6 +24,7 @@ FREE = [
                 ("UN/LOCODE", "https://github.com/datasets/un-locode", "Nazwy i położenie portów, plik na serwerze")]),
     ("Komunikacja i kolej", [("ZTM Poznań", "https://www.ztm.poznan.pl", "Tramwaje i autobusy"), ("mkuran.pl", "https://mkuran.pl/gtfs/", "Tramwaje i autobusy, Warszawa"),
                              ("ZTP Kraków", "https://gtfs.ztp.krakow.pl", "Tramwaje i autobusy"), ("MPK Wrocław", "https://mpk.wroc.pl", "Tramwaje i autobusy"),
+                             ("Otwarte dane Wrocław", "https://open-data.cui.wroclaw.pl", "Rozkład jazdy"),
                              ("Łódź", "https://otwarte.miasto.lodz.pl", "Tramwaje i autobusy"), ("ZTM Gdańsk", "https://ckan.multimediagdansk.pl", "Tramwaje i autobusy"),
                              ("ZDiTM Szczecin", "https://www.zditm.szczecin.pl", "Tramwaje i autobusy"), ("Transitous", "https://transitous.org/sources/", "Pociągi i autokary")]),
     ("Pogoda", [("RainViewer", "https://www.rainviewer.com", "Deszcz"), ("IMGW", "https://danepubliczne.imgw.pl", "Temperatura, ostrzeżenia i stan rzek"),

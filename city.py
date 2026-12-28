@@ -501,7 +501,7 @@ def on_route(steps, spots, start, lat, lon, now, course=None):
         late = now - start - 60 * (steps[i][2] + f * (steps[i + 1][2] - steps[i][2]))
         cost = away / .06 + abs(late) / 300
         if not best or cost < best[0]:
-            best = cost, away, late, i if i == 0 and f == 0 else i + 1
+            best = cost, away, None if i == len(steps) - 2 and f == 1 else late, i if i == 0 and f == 0 else i + 1
     return best if best and best[1] < .6 else None
 
 
@@ -519,7 +519,7 @@ def guess(db, plan, v, course, now):
             if not steps[0][2] - 5 <= minute <= steps[-1][2] + 20:
                 continue
             hit = on_route(steps, places(db, plan, steps), start, v["lat"], v["lon"], now, course)
-            if hit and -360 < hit[2] < 1200 and (not best or hit[0] < best[0]):
+            if hit and hit[2] is not None and -360 < hit[2] < 1200 and (not best or hit[0] < best[0]):
                 best = hit[0], trip, head
     return best and best[1:]
 
@@ -581,7 +581,9 @@ def ride(id, now=None):
     if not known and v.get("lat") is not None:
         seen = min(now, v.get("seen") or now)
         hit = on_route(steps, names, start, v["lat"], v["lon"], seen, course if how == "guess" else None)
-        if hit and abs(hit[2]) < 3600:
+        if hit and hit[2] is None:              # stoi na końcu trasy, więc nie wiadomo, o ile się spóźnił
+            at = steps[-1][0]
+        elif hit and -240 < hit[2] < 3600:     # znacznie przed czasem znaczy zwykle, że trafiliśmy w inną część trasy
             known, at, how = [hit[2]], steps[hit[3]][0], "gps" if how == "city" else how
     if at is None:
         at = first if first is not None else next((s["seq"] for s in stops if s["plan"] >= now), steps[-1][0])

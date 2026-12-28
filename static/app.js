@@ -330,7 +330,7 @@ function drawCity(boxes) {
 const ago = s => s < 90 ? 'sprzed chwili' : s < 5400 ? `sprzed ${Math.round(s / 60)} min` : s < 129600 ? `sprzed ${Math.round(s / 3600)} godz.` : `sprzed ${Math.round(s / 86400)} dni`;
 const hours = new Map();      // pojazd -> rozkład jego kursu, pobierany po dotknięciu
 async function hourDetails(p) {
-  const old = hours.get(p.id); if (!['poz', 'krk', 'lod'].includes(p.city) || old && (old.wait || now() - old.at < 20)) return;
+  const old = hours.get(p.id); if (old && (old.wait || now() - old.at < 20)) return;
   hours.set(p.id, { ...old, wait: true });
   try { const r = await fetch('api/stops?id=' + encodeURIComponent(p.id), { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw 0; hours.set(p.id, { ...await r.json(), at: now() }); }
   catch { hours.set(p.id, { ...old, wait: false, failed: true, at: now() - 10 }); }
@@ -343,11 +343,11 @@ function cityCard(p) {
   const delay = p.delay ?? h.delay, late = delay == null ? null : Math.round(delay / 60);
   $('calt').textContent = p.kmh == null ? '–' : p.kmh ? p.kmh + ' km/h' : 'stoi'; $('cspd').textContent = late == null ? '–' : late > 0 ? `+${late} min` : late < 0 ? `−${-late} min` : 'o czasie';
   const km = polar(home, where(p)).km; $('cdist').textContent = km < 10 ? km.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' km' : num(km) + ' km';
-  $('near').textContent = p.head ? 'Kierunek: ' + p.head : 'To miasto nie podaje kierunku';
+  const head = p.head || h.head; $('near').textContent = head ? 'Kierunek: ' + head : 'To miasto nie podaje kierunku';
   const list = stops.slice(0, 5).map(s => `${clock(s.at * 1000)}  ${s.name}`);
   if (stops.length > 6) list.push('...'); if (stops.length > 5) list.push(`${clock(stops.at(-1).at * 1000)}  ${stops.at(-1).name}`);
-  if (list.length) list.push(delay == null ? 'Godziny z rozkładu' : 'Godziny z rozkładu, z doliczonym opóźnieniem');
-  else if (h.wait) list.push('Sprawdzam rozkład'); else if (h.failed) list.push('Nie udało się sprawdzić rozkładu'); else if (h.stops) list.push('Tego kursu nie ma w rozkładzie');
+  if (list.length) list.push(h.how === 'guess' ? 'Miasto nie podaje, który to kurs. Dobrany z rozkładu po linii, miejscu i kierunku jazdy' : h.how === 'gps' ? 'Godziny z rozkładu, opóźnienie policzone z pozycji pojazdu' : delay == null ? 'Godziny z rozkładu' : 'Godziny z rozkładu, z doliczonym opóźnieniem');
+  else if (h.wait) list.push('Sprawdzam rozkład'); else if (h.failed) list.push('Nie udało się sprawdzić rozkładu'); else if (h.still) list.push('Przystanki pokażę, gdy pojazd ruszy i będzie znany kierunek jazdy'); else if (h.stops) list.push('Nie udało się dopasować kursu z rozkładu');
   $('info').textContent = (list.length ? list.join('\n') + '\n' : '') + [p.next && 'Następny przystanek: ' + p.next, late > 0 ? 'Jedzie później niż w rozkładzie' : late < 0 ? 'Jedzie przed czasem' : '', p.nr && 'Numer pojazdu ' + p.nr, 'Pozycja ' + ago(now() - p.t)].filter(Boolean).join('. ') + '.'; $('info').hidden = false;
 }
 

@@ -2,6 +2,9 @@ import io, os, struct, sys, tempfile, time, unittest, zipfile
 os.environ["STATE_DIRECTORY"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import city
+from datetime import datetime
+from zoneinfo import ZoneInfo
+WAW = ZoneInfo("Europe/Warsaw")
 
 
 def varint(n):
@@ -80,6 +83,42 @@ class City(unittest.TestCase):
         self.assertEqual([s["name"] for s in r["stops"]], ["Most", "Pętla"])
         self.assertEqual((r["delay"], r["total"]), (180, 3))
         self.assertEqual((r["stops"][0]["plan"], r["stops"][1]["at"]), (1798413000, 1798413600 + 180))
+
+    def plan(self, name, trips, times):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("routes.txt", "route_id,route_short_name,route_type\n5,5,0\n")
+            f.writestr("trips.txt", "trip_id,route_id,trip_headsign,service_id\n" + trips)
+            f.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\n1,Zachód,51.1,17.00\n2,Środek,51.1,17.02\n3,Wschód,51.1,17.04\n")
+            f.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" + times)
+            f.writestr("calendar_dates.txt", f"service_id,date,exception_type\nD,{datetime.now(WAW):%Y%m%d},1\nX,20200101,1\n")
+        city.store_plan(name, z)
+
+    def test_only_near_days_are_stored(self):
+        self.plan("szc", "a,5,Wschód,D\nb,5,Wschód,X\n", "a,10:00:00,10:00:00,1,0\nb,10:00:00,10:00:00,1,0\n")
+        db = city.base()
+        self.assertEqual(db.execute("select trip from runs where plan='szc'").fetchall(), [("a",)]); db.close()
+
+    def test_delay_from_position(self):
+        self.plan("waw", "a,5,Wschód,D\n", "a,10:00:00,10:00:00,1,0\na,10:10:00,10:10:00,2,1\na,10:20:00,10:20:00,3,2\n")
+        now = datetime.now(WAW).replace(hour=10, minute=8, second=0, microsecond=0).timestamp()
+        city.state["waw"]["rows"] = [{"id": "waw:t1", "lat": 51.1, "lon": 17.01, "ride": ("waw", "a", None)}]
+        r = city.ride("waw:t1", now)           # w połowie drogi powinien być o 10:05
+        self.assertEqual((r["how"], round(r["delay"], -1), [s["name"] for s in r["stops"]]), ("gps", 180, ["Środek", "Wschód"]))
+        city.state["waw"]["rows"][0].update(lat=51.2)        # 11 km od trasy: nie zgadujemy
+        self.assertIsNone(city.ride("waw:t1", now)["delay"])
+
+    def test_wroclaw_picks_trip_by_direction(self):
+        self.plan("wro", "a,5,Wschód,D\nb,5,Zachód,D\n", "a,10:00:00,10:00:00,1,0\na,10:10:00,10:10:00,2,1\na,10:20:00,10:20:00,3,2\n"
+                  "b,10:00:00,10:00:00,3,0\nb,10:10:00,10:10:00,2,1\nb,10:20:00,10:20:00,1,2\n")
+        now = datetime.now(WAW).replace(hour=10, minute=10, second=0, microsecond=0).timestamp()
+        city.state["wro"]["rows"] = [{"id": "wro:t9", "line": "5", "lat": 51.1, "lon": 17.021, "ride": ("wro", None, None)}]
+        city.moves.clear()
+        self.assertEqual(city.ride("wro:t9", now), {"stops": [], "still": True})
+        for course, head in ((90, "Wschód"), (270, "Zachód")):
+            city.moves[9] = 51.1, 17.021, now, course
+            r = city.ride("wro:t9", now)
+            self.assertEqual((r["how"], r["head"], r["stops"][-1]["name"]), ("guess", head, head))
 
     def test_clean_drops_old_and_far(self):
         now = 1e9
