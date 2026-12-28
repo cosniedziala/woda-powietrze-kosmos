@@ -529,7 +529,7 @@ spots = {}          # (rozkład, numer) -> przystanek; czyszczone, gdy rozkład 
 
 def places(db, plan, steps):
     mark = db.execute("select time from plans where plan=?", (plan,)).fetchone()
-    if spots.get(plan, {}).get("mark") != mark:
+    if plan not in spots or spots[plan]["mark"] != mark:
         spots[plan] = {"mark": mark}
     mine = spots[plan]
     for _, n, _ in steps:

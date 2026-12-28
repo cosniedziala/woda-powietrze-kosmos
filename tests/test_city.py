@@ -108,6 +108,10 @@ class City(unittest.TestCase):
         city.state["waw"]["rows"][0].update(lat=51.2)        # 11 km od trasy: nie zgadujemy
         self.assertIsNone(city.ride("waw:t1", now)["delay"])
 
+    def test_plan_not_loaded_yet(self):
+        city.state["gda"]["rows"] = [{"id": "gda:t1", "lat": 54.3, "lon": 18.6, "ride": ("brak", "a", None)}]
+        self.assertEqual(city.ride("gda:t1"), {"stops": []})
+
     def test_wroclaw_picks_trip_by_direction(self):
         self.plan("wro", "a,5,Wschód,D\nb,5,Zachód,D\n", "a,10:00:00,10:00:00,1,0\na,10:10:00,10:10:00,2,1\na,10:20:00,10:20:00,3,2\n"
                   "b,10:00:00,10:00:00,3,0\nb,10:10:00,10:10:00,2,1\nb,10:20:00,10:20:00,1,2\n")
