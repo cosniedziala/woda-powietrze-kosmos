@@ -4,6 +4,7 @@ Transitous podaje odcinki między przystankami: trasę, odjazd i przyjazd z uwzg
 Nie ma tam GPS, więc pozycję liczymy z czasu: ile minut odcinka minęło, tyle drogi pojazd przejechał.
 """
 import bisect, json, math, re, threading, time
+from array import array
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
@@ -18,7 +19,7 @@ KINDS = {"HIGHSPEED_RAIL": "fast", "LONG_DISTANCE": "fast", "NIGHT_RAIL": "fast"
 
 def decode(text, digits=5):
     """Zapisana skrótem linia (polyline) -> szerokości, długości i kilometry od początku."""
-    lat, lon, total, at, scale = [], [], [], 0, 10 ** -digits
+    lat, lon, total, at, scale = array("d"), array("d"), array("d"), 0, 10 ** -digits      # array zajmuje 5 razy mniej niż lista
     now = [0, 0]
     while at < len(text):
         for k in (0, 1):
