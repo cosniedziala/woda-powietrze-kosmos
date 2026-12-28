@@ -48,4 +48,4 @@ python3 tests/test_klucze.py
 
 Kod jest na licencji MIT. Dane należą do ich źródeł i mają własne warunki, część z nich pozwala tylko na użytek niekomercyjny. Źródła włączonych warstw są zawsze podpisane na dole mapy.
 
-Dołączone biblioteki i dane: MapLibre GL JS (BSD-3), Astronomy Engine (MIT), satellite.js (MIT), QR Code Generator (MIT, Kazuhiko Arase), krój Barlow (OFL 1.1), porty z UN/LOCODE (PDDL), gwiazdy z d3-celestial (BSD-3), kontury z Natural Earth (domena publiczna). Teksty licencji są w folderze `licencje` albo na początku plików.
+Dołączone biblioteki i dane: MapLibre GL JS (BSD-3), Astronomy Engine (MIT), satellite.js (MIT), krój Barlow (OFL 1.1), porty z UN/LOCODE (PDDL), gwiazdy z d3-celestial (BSD-3), kontury z Natural Earth (domena publiczna). Teksty licencji są w folderze `licencje` albo na początku plików.

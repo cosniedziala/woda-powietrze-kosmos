@@ -48,6 +48,33 @@ class City(unittest.TestCase):
             city.get = old
         self.assertEqual((v["line"], v["head"], v["type"]), ("7", "Górka Narodowa", "tram"))
 
+    def test_ride_has_times_delay_and_next_stop(self):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("routes.txt", "route_id,route_short_name,route_type\n5,5,0\n")
+            f.writestr("trips.txt", "trip_id,route_id,trip_headsign\nt1,5,Górczyn\nt2,5,Górczyn\n")
+            f.writestr("stops.txt", "\ufeffstop_id,stop_name\n10,Rondo\n11,Most\n12,Pętla\n")
+            # wiersze kursu bywają rozdzielone innym kursem i nie po kolei
+            f.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt1,24:20:00,24:20:00,12,2\nt2,10:00:00,10:00:00,10,0\n"
+                       "t1,24:00:00,24:00:00,10,0\nt1,24:10:00,24:10:00,11,1\n")
+        city.store_plan("poz", z)
+        now = 1798412700.0                     # 28 grudnia 2026, 0:05 w Warszawie, kurs z 27 grudnia
+        city.state["poz"]["rows"] = [{"id": "poz:t1", "ride": ("poz", "t1", 1)}, {"id": "poz:t2", "ride": ("poz", "brak", None)}]
+        old, city.updates = city.updates, lambda plan: msg((2, msg((1, "x"), (3, msg((1, msg((1, "t1"))), (2, msg((1, 1), (2, msg((1, 180))))))))))
+        try:
+            r = city.ride("poz:t1", now)
+            self.assertEqual(city.ride("poz:t2", now), {"stops": []})
+            city.updates = lambda plan: b""
+            self.assertIsNone(city.ride("poz:t1", now)["delay"])
+            # Kraków podaje samą godzinę i numer przystanku, bez opóźnienia
+            city.updates = lambda plan: msg((2, msg((1, "x"), (3, msg((1, msg((1, "t1"))), (2, msg((3, msg((2, 1798413000 + 60))), (4, "11"))))))))
+            self.assertEqual(city.ride("poz:t1", now)["delay"], 60)
+        finally:
+            city.updates = old
+        self.assertEqual([s["name"] for s in r["stops"]], ["Most", "Pętla"])
+        self.assertEqual((r["delay"], r["total"]), (180, 3))
+        self.assertEqual((r["stops"][0]["plan"], r["stops"][1]["at"]), (1798413000, 1798413600 + 180))
+
     def test_clean_drops_old_and_far(self):
         now = 1e9
         ok = city.vehicle(1, "5", True, 52.4, 16.9, seen=now - 5, track=-90.4)

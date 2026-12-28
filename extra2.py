@@ -275,7 +275,8 @@ def rockets():              # bez klucza 15 zapytań na godzinę, my robimy 2
         rocket, _, cargo = r["name"].partition(" | ")
         yield point("rocket:" + r["id"], lat, lon, rocket, rocket, 0,
                     [f"{'Start' if t > time.time() else 'Start był'} {when(t)}", STATE.get(r["status"]["id"], r["status"]["name"]), cargo and "Ładunek: " + cargo, (r["pad"].get("location") or {}).get("name"),
-                     *(f"Potem {when(x)}: {y['name']}" for x, y in list_[1:4])])
+                     *(f"Potem {when(x)}: {y['name']}" for x, y in list_[1:4])],
+                    link=r.get("slug") and "https://spacelaunchnow.app/launch/" + r["slug"] + "/")
 
 
 FEEDS = {

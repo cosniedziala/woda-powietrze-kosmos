@@ -182,10 +182,10 @@ function status() {
 }
 function card() {
   if (!picked) return;
-  $('route').hidden = $('plan').hidden = $('links').hidden = true; $('info').hidden = false;
+  $('route').hidden = $('fly').hidden = $('plan').hidden = $('links').hidden = true; $('info').hidden = false;
   if (picked.rec) {
     const s = picked, o = look(s, new Date(), true); if (!o) return;
-    WPK.badge(iconOf(s), NAMES[s.nr] ? '#ff8a5c' : '#ffe9a8'); WPK.mapsAt(o);
+    WPK.badge(iconOf(s), NAMES[s.nr] ? '#ff8a5c' : '#ffe9a8'); WPK.mapsAt(o); WPK.more('https://www.n2yo.com/satellite/?s=' + s.nr, iconOf(s) === 'stage' ? 'Więcej o tej rakiecie' : NAMES[s.nr] ? 'Więcej: ' + s.name : 'Więcej o satelicie');
     $('cname').textContent = s.name; $('ctype').textContent = WHAT[s.nr] || (/ R\/B/.test(s.raw) ? 'Człon rakiety na orbicie' : 'Satelita') + ', wystrzelony w ' + s.year;
     $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
     $('calt').textContent = num(o.up) + ' km'; $('cspd').textContent = num(o.kmh) + ' km/h'; $('cdist').textContent = num(o.km) + ' km';
@@ -195,7 +195,7 @@ function card() {
     $('info').textContent = seen || (own ? `Nad Tobą ${day(own.a)} o ${clock(own.a)}, do ${Math.round(own.top)}° nad horyzontem.` : 'Przez 2 dni nie przeleci nad Tobą.');
   } else {
     const p = bodies.find(x => x.id === picked.id), t = new Date();
-    WPK.badge('globe', p.color); WPK.mapsAt({ lat: p.dec, lon: (p.ra - A.SiderealTime(t)) * 15 });
+    WPK.badge('globe', p.color); WPK.mapsAt({ lat: p.dec, lon: (p.ra - A.SiderealTime(t)) * 15 }); WPK.more('https://pl.wikipedia.org/wiki/' + encodeURIComponent(p.name), 'Więcej: ' + p.name);
     $('cname').textContent = p.name; const sign = A.Constellation(p.ra, p.dec);
     $('ctype').textContent = p.id === 'Moon' ? `Oświetlone ${Math.round(A.Illumination('Moon', t).phase_fraction * 100)}% tarczy` : 'W gwiazdozbiorze: ' + (SIGNS[sign.symbol] || sign.name);
     $('l1').textContent = 'Nad horyzontem'; $('l2').textContent = 'Kierunek'; $('l3').textContent = 'Odległość';

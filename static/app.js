@@ -275,7 +275,7 @@ function seaCard(p) {
   const notes = seaRoute(p, v), old = Math.round((now() - p.t) / 60); picture(v.photo);
   $('info').textContent = [...notes, v.wait && 'Sprawdzam, skąd płynie', v.owner && 'Armator: ' + v.owner, v.draught && `Zanurzenie ${v.draught.toLocaleString('pl-PL')} m`, old < 2 ? 'Pozycja sprzed chwili' : old < 90 ? `Pozycja sprzed ${old} min` : `Pozycja sprzed ${Math.round(old / 60)} godz`].filter(Boolean).join('. ') + '.'; $('info').hidden = false;
   const url = 'https://www.vesselfinder.com/vessels/details/' + p.id;
-  $('links').hidden = false; $('buy').href = url; $('buy').textContent = 'Szczegóły na VesselFinder'; $('cmp').style.display = 'none'; qr(url, 'Statek na telefonie'); if (v.photo) $('qr').hidden = true;
+  more(url, 'Więcej o statku');
 }
 
 /* ---------- miasto ---------- */
@@ -328,14 +328,27 @@ function drawCity(boxes) {
   shown.push(...spots);
 }
 const ago = s => s < 90 ? 'sprzed chwili' : s < 5400 ? `sprzed ${Math.round(s / 60)} min` : s < 129600 ? `sprzed ${Math.round(s / 3600)} godz.` : `sprzed ${Math.round(s / 86400)} dni`;
+const hours = new Map();      // pojazd -> rozkład jego kursu, pobierany po dotknięciu
+async function hourDetails(p) {
+  const old = hours.get(p.id); if (!['poz', 'krk', 'lod'].includes(p.city) || old && (old.wait || now() - old.at < 20)) return;
+  hours.set(p.id, { ...old, wait: true });
+  try { const r = await fetch('api/stops?id=' + encodeURIComponent(p.id), { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw 0; hours.set(p.id, { ...await r.json(), at: now() }); }
+  catch { hours.set(p.id, { ...old, wait: false, failed: true, at: now() - 10 }); }
+  if (picked === p.id) { card(); reveal(); }
+}
 function cityCard(p) {
+  hourDetails(p); const h = hours.get(p.id) || {}, stops = h.stops || [];
   $('cname').textContent = 'Linia ' + p.line; $('ctype').textContent = [RIDE[p.type][1], TOWNS.find(t => t.id === p.city)?.name, p.model].filter(Boolean).join(', ');
   $('l1').textContent = 'Prędkość'; $('l2').textContent = 'Rozkład'; $('l3').textContent = 'Od Ciebie';
-  const late = p.delay == null ? null : Math.round(p.delay / 60);
+  const delay = p.delay ?? h.delay, late = delay == null ? null : Math.round(delay / 60);
   $('calt').textContent = p.kmh == null ? '–' : p.kmh ? p.kmh + ' km/h' : 'stoi'; $('cspd').textContent = late == null ? '–' : late > 0 ? `+${late} min` : late < 0 ? `−${-late} min` : 'o czasie';
   const km = polar(home, where(p)).km; $('cdist').textContent = km < 10 ? km.toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' km' : num(km) + ' km';
   $('near').textContent = p.head ? 'Kierunek: ' + p.head : 'To miasto nie podaje kierunku';
-  $('info').textContent = [p.next && 'Następny przystanek: ' + p.next, late > 0 ? 'Jedzie później niż w rozkładzie' : late < 0 ? 'Jedzie przed czasem' : '', p.nr && 'Numer pojazdu ' + p.nr, 'Pozycja ' + ago(now() - p.t)].filter(Boolean).join('. ') + '.'; $('info').hidden = false;
+  const list = stops.slice(0, 5).map(s => `${clock(s.at * 1000)}  ${s.name}`);
+  if (stops.length > 6) list.push('...'); if (stops.length > 5) list.push(`${clock(stops.at(-1).at * 1000)}  ${stops.at(-1).name}`);
+  if (list.length) list.push(delay == null ? 'Godziny z rozkładu' : 'Godziny z rozkładu, z doliczonym opóźnieniem');
+  else if (h.wait) list.push('Sprawdzam rozkład'); else if (h.failed) list.push('Nie udało się sprawdzić rozkładu'); else if (h.stops) list.push('Tego kursu nie ma w rozkładzie');
+  $('info').textContent = (list.length ? list.join('\n') + '\n' : '') + [p.next && 'Następny przystanek: ' + p.next, late > 0 ? 'Jedzie później niż w rozkładzie' : late < 0 ? 'Jedzie przed czasem' : '', p.nr && 'Numer pojazdu ' + p.nr, 'Pozycja ' + ago(now() - p.t)].filter(Boolean).join('. ') + '.'; $('info').hidden = false;
 }
 
 /* ---------- pociągi i autokary ---------- */
@@ -474,7 +487,7 @@ function pointCard(p) {
   $('near').textContent = p.L === 'temp' ? `${p.val.toLocaleString('pl-PL')}°C` : p.L === 'river' ? 'Stan wody ' + p.tag : p.L === 'sonde' ? 'Wysokość ' + p.tag : p.info[0] || '';
   const info = ['temp', 'river', 'sonde'].includes(p.L) ? p.info : p.info.slice(1);
   $('info').textContent = [...info, p.seen && (POINTS[p.L][3]?.stamp ?? (p.L === 'quake' || p.L === 'nature' ? '' : 'Pomiar ')) + ago(Date.now() / 1000 - p.seen)].filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join('\n'); $('info').hidden = !$('info').textContent;
-  if (/^https:\/\//.test(p.link || '')) { $('links').hidden = false; $('buy').href = p.link; $('buy').textContent = 'Więcej u źródła'; $('cmp').style.display = 'none'; qr(p.link, 'Na telefonie'); }
+  if (/^https:\/\//.test(p.link || '')) more(p.link, p.L === 'rocket' ? 'Więcej o starcie' : p.L === 'sonde' ? 'Więcej o balonie' : 'Więcej u źródła');
   $('a-play').hidden = !p.audio; $('a-play').textContent = playing === p.id ? 'Zatrzymaj radio' : 'Włącz radio';
 }
 let player = null, playing = null;
@@ -570,14 +583,6 @@ function landing(p, to) {     // szacunek: reszta drogi przy obecnej prędkości
 const clock = ms => new Date(ms).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
 const round5 = ms => Math.round(ms / 3e5) * 3e5;
 const cityOf = a => CITY[a.city] || a.city || (a.name || '').replace(/ (International )?Airport$/, '');
-let qrFor = '';
-function qr(url, label = 'Bilety na telefonie') {            // na gadżecie bilety otwiera się telefonem
-  const big = innerWidth > 900; $('qr').hidden = !big; if (!big || qrFor === url) return;
-  qrFor = url; const c = qrcode(0, 'M'); c.addData(url); c.make();
-  const n = c.getModuleCount(); let d = '';
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (c.isDark(y, x)) d += `M${x + 3} ${y + 3}h1v1h-1z`;
-  $('qr').innerHTML = `<svg viewBox="0 0 ${n + 6} ${n + 6}" shape-rendering="crispEdges" role="img" aria-label="Kod QR"><path d="${d}"/></svg>${label}`;
-}
 const PHASE = { scheduled: 'Planowy', boarding: 'Wejście na pokład', departed: 'Odleciał', en_route: 'W powietrzu', landed: 'Wylądował', arrived: 'Na miejscu', cancelled: 'Odwołany', diverted: 'Leci na inne lotnisko', redirected: 'Przekierowany' };
 function facts(plan) {        // szczegóły z rozkładu; pokazujemy tylko to, co podała linia
   const place = s => s && [s.terminal && 'terminal ' + s.terminal, s.gate && 'bramka ' + s.gate, s.belt && 'bagaż: taśma ' + s.belt].filter(Boolean).join(', ');
@@ -586,7 +591,14 @@ function facts(plan) {        // szczegóły z rozkładu; pokazujemy tylko to, c
   $('fly').hidden = !rows.length;
   $('fly').replaceChildren(...rows.flatMap(([a, b]) => [['dt', a], ['dd', b]].map(([t, x]) => { const e = document.createElement(t); e.textContent = x; return e; })));
 }
+function more(url, text) { $('a-info').href = url; $('a-info').textContent = text; $('a-info').hidden = false; }
+function planeLink(p) {       // lot liniowy po znaku, prywatny po rejestracji, wojskowy tylko po numerze nadajnika
+  const line = /^[A-Z]{3}\d/.test(p.call || ''), ident = line ? p.call : (p.reg || '').replace(/[^A-Z0-9]/gi, '');
+  if (ident && !p.mil) return more('https://www.flightaware.com/live/flight/' + encodeURIComponent(ident), line ? 'Więcej o locie' : 'Więcej o samolocie');
+  if (/^[0-9a-f]{6}$/i.test(p.id)) more('https://globe.adsb.fi/?icao=' + p.id, 'Więcej o samolocie');
+}
 function trip(p) {            // część karty z trasą
+  planeLink(p);
   const f = flights.get(p.id + p.call) || {}, r = f.route, line = lineOf(p);
   $('route').hidden = !r; $('links').hidden = !line;
   let info = f.wait ? 'Sprawdzam trasę' : '';
@@ -611,13 +623,11 @@ function trip(p) {            // część karty z trasą
   if (line) {
     const site = 'https://www.' + line.site + '/', both = r && r.from.iata && r.to.iata;
     $('buy').href = site; $('buy').textContent = 'Bilety: ' + line.name; $('cmp').hidden = !both; $('cmp').style.display = both ? '' : 'none';
-    let go = site;
     if (both) {
       const d = new Date(Date.now() + 14 * 864e5), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
-      go = `https://www.kayak.pl/flights/${encodeURIComponent(r.from.iata)}-${encodeURIComponent(r.to.iata)}/${day}`;
-      $('cmp').href = go; $('cmp').textContent = `Ceny ${r.from.iata}–${r.to.iata} za 2 tygodnie`;
+      $('cmp').href = `https://www.kayak.pl/flights/${encodeURIComponent(r.from.iata)}-${encodeURIComponent(r.to.iata)}/${day}`;
+      $('cmp').textContent = `Ceny ${r.from.iata}–${r.to.iata} za 2 tygodnie`;
     }
-    qr(go);
   }
 }
 function arc(a, b, n = 40) {  // łuk najkrótszej drogi po kuli
@@ -853,7 +863,7 @@ function mapsAt(at) {         // Google Maps z pinezką dokładnie tam, gdzie ob
   $('a-map').hidden = !at; if (at) $('a-map').href = `https://www.google.com/maps/search/?api=1&query=${at.lat.toFixed(5)},${(((at.lon + 540) % 360) - 180).toFixed(5)}`;
 }
 function card() {
-  $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
+  $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('a-info').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
   status();
   if (WPK.space?.picked()) { $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
   const p = find(picked); $('card').hidden = !p; if (!p) { follow = false; return; }
@@ -899,7 +909,7 @@ function loadSpace() {         // rachunki nieba są duże, więc dopiero gdy kt
   spaceLoading ??= Promise.all([add('vendor/astronomy.js'), add('vendor/satellite.js')]).then(() => add('space.js')).then(() => WPK.space.start())
     .then(() => { card(); draw(); }).catch(e => { console.error(e); spaceLoading = null; });
 }
-window.WPK = { ver: VER, badge, mapsAt, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
+window.WPK = { ver: VER, badge, mapsAt, more, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
 
 /* ---------- dla panelu: warstwy, filtry, ukrywanie, szukanie ---------- */
 const labelOf = p => p.L === 'rail' ? p.line : p.L === 'city' ? `${RIDE[p.type][1]} ${p.line}` : p.L === 'air' || p.L === 'sea' ? p.call || p.reg || p.type || 'Bez nazwy' : p.name;

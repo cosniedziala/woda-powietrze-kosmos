@@ -529,6 +529,9 @@ class Handler(SimpleHTTPRequestHandler):
             q = parse_qs(u.query)
             imo = q.get("imo", [""])[0]
             return self.safe(lambda: ship_photo(imo, q.get("name", [""])[0][:40])) if re.fullmatch(r"\d{7}", imo) else self.reply(400, {"error": "imo"})
+        if u.path == "/api/stops":  # rozkład jednego tramwaju lub autobusu
+            one = parse_qs(u.query).get("id", [""])[0]
+            return self.safe(lambda: city.ride(one)) if re.fullmatch(r"[a-z]{3}:[tb][\w./ -]{1,60}", one) else self.reply(400, {"error": "id"})
         if u.path == "/api/ride":   # przystanki jednego pociągu lub autokaru
             trip = parse_qs(u.query).get("id", [""])[0]
             return self.safe(lambda: rail.ride(trip)) if re.fullmatch(r"\d{8}_\d\d:\d\d_[\w.:|/+ -]{1,160}", trip) else self.reply(400, {"error": "id"})
