@@ -1,14 +1,15 @@
 """Kamery na żywo i odbiorniki radiowe, których można słuchać w przeglądarce.
 
-Kamery: OpenStreetMap (contact:webcam). Odbiorniki: katalog Receiverbook i opis pasm, który każdy OpenWebRX
+Kamery: OpenStreetMap (contact:webcam), a po wpisaniu klucza w Ustawieniach także Windy Webcams. Odbiorniki: katalog Receiverbook i opis pasm, który każdy OpenWebRX
 sam publikuje pod /status.json. Niczego nie nagrywamy ani nie przekazujemy dalej, prowadzimy tylko na stronę właściciela.
 Adresy pochodzą od obcych osób, więc serwer łączy się tylko z publicznymi komputerami.
 """
-import ipaddress, json, re, socket, ssl, urllib.error, urllib.request
+import ipaddress, json, math, re, socket, ssl, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from urllib.parse import urlencode, urlparse
 
+import klucze
 from city import AGENT, get
 from extra import Feed, point
 
@@ -98,6 +99,70 @@ def cams():
     if ask and sum(good.values()) < len(ask) / 4:
         raise OSError("prawie nic nie odpowiada, to raczej nasza sieć")
     return [p for p in rows if good.get(p["link"], alive[urlparse(p["link"]).netloc])]
+
+
+# ---------- kamery Windy ----------
+WINDY = "https://api.windy.com/webcams/api/v3/webcams?"
+SORTS = [("road", {"traffic"}), ("sea", {"beach", "coast", "port", "harbor", "marina", "bay", "lake", "river", "island", "underwater"}), ("hill", {"mountain", "ski"})]
+windy_old, windy_lock = {}, threading.Lock()      # widok mapy -> (czas, kamery); tylko w pamięci, bo danych Windy nie wolno rozpowszechniać
+
+
+def windy_ask(key, **query):
+    req = urllib.request.Request(WINDY + urlencode(query, safe=","), headers={"User-Agent": AGENT, "x-windy-api-key": key})
+    with urllib.request.urlopen(req, timeout=12) as res:
+        return json.load(res)
+
+
+def windy_check(key):
+    try:
+        windy_ask(key, limit=1)
+    except urllib.error.HTTPError as e:
+        print("Windy, sprawdzenie klucza: HTTP", e.code)
+        if e.code in (401, 403):
+            raise klucze.Bad("Windy nie przyjmuje tego klucza, nic nie zapisałem")
+    except Exception as e:
+        print("Windy, sprawdzenie klucza:", type(e).__name__)
+
+
+def windy_cam(w):
+    at, play, has = w["location"], w.get("player") or {}, {c["id"] for c in w.get("categories") or []}
+    kind, live = next((k for k, x in SORTS if x & has), "town"), bool(play.get("live"))
+    show = play.get("live") or play.get("day") or ""
+    if w.get("status") != "active" or not show.startswith("https://webcams.windy.com/"):
+        return None
+    return point(f"cam:w{w['webcamId']}", at["latitude"], at["longitude"], w["title"][:80], w["title"][:28], 0,
+                 ["Obraz na żywo" if live else "Zdjęcie co kilka lub kilkanaście minut, można przewinąć ostatnią dobę"], kind=kind,
+                 play=show, link=f"https://www.windy.com/webcams/{w['webcamId']}")
+
+
+def windy(lat, lon, r):         # do 200 najpopularniejszych kamer w oglądanym obszarze
+    key = klucze.get("windy")
+    if not key:
+        return []
+    up, side = r / 111, min(180, r / 111 / max(.1, math.cos(math.radians(lat))))
+    box = ",".join(f"{x:.2f}" for x in (min(89, lat + up), min(180, lon + side), max(-89, lat - up), max(-180, lon - side)))
+    with windy_lock:
+        hit = windy_old.get((key, box))
+    if hit and time.time() - hit[0] < 900:
+        return hit[1]
+    try:
+        page = lambda n: windy_ask(key, limit=50, offset=n, bbox=box, include="categories,location,player", lang="pl")
+        first = page(0)
+        with ThreadPoolExecutor(3) as pool:
+            rest = list(pool.map(page, range(50, min(200, first["total"]), 50)))
+        rows = [p for d in [first, *rest] for w in d["webcams"] if (p := windy_cam(w))]
+        wait = 0
+    except Exception as e:      # po błędzie pytamy znowu za minutę, a na mapie zostają poprzednie
+        print("Windy", type(e).__name__, getattr(e, "code", ""))
+        rows, wait = hit[1] if hit else [], 840
+    with windy_lock:
+        if len(windy_old) > 60:
+            windy_old.clear()
+        windy_old[key, box] = time.time() - wait, rows
+    return rows
+
+
+MORE = {"cam": windy}
 
 
 # ---------- nasłuch ----------

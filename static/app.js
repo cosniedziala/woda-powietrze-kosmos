@@ -492,6 +492,10 @@ function pointCard(p) {
   if ((web ? /^https?:\/\// : /^https:\/\//).test(p.link || '')) more(p.link, p.L === 'cam' ? 'Otwórz kamerę' : p.L === 'sdr' ? 'Posłuchaj' : p.L === 'rocket' ? 'Więcej o starcie' : p.L === 'sonde' ? 'Więcej o balonie' : 'Więcej u źródła');
   $('a-play').hidden = !p.audio; $('a-play').textContent = playing === p.id ? 'Zatrzymaj radio' : 'Włącz radio';
 }
+function screen(p) {          // odtwarzacz Windy: jeden, tylko dopóki karta tej kamery jest otwarta
+  const box = $('screen'), src = p?.play && /^https:\/\/webcams\.windy\.com\//.test(p.play) ? p.play : ''; if (box.dataset.src === src) return; box.dataset.src = src; box.hidden = !src;
+  if (!src) return box.querySelector('iframe')?.remove(); const f = document.createElement('iframe'); f.src = src; f.title = 'Obraz z kamery: ' + p.name; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; box.querySelector('iframe')?.remove(); box.prepend(f);
+}
 const blind = new Set();      // kamery, których obraz się nie wczytał
 function snap(p) {            // gdy kamera podaje sam obraz, pokazujemy go na karcie i odświeżamy co minutę
   if (!p.photo || blind.has(p.id)) return; const src = p.photo + (p.photo.includes('?') ? '&' : '?') + 'm=' + Math.floor(Date.now() / 6e4); $('photo').hidden = false; if ($('photo').dataset.src === src) return;
@@ -888,8 +892,8 @@ function mapsAt(at) {         // Google Maps z pinezką dokładnie tam, gdzie ob
 function card() {
   $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('a-info').hidden = $('a-ear').hidden = $('a-cam').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
   status();
-  if (WPK.space?.picked()) { $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
-  const p = find(picked); $('card').hidden = !p; if (!p) { follow = false; return; }
+  if (WPK.space?.picked()) { screen(null); $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
+  const p = find(picked); $('card').hidden = !p; screen(p); if (!p) { follow = false; return; }
   badge(...signOf(p)); mapsAt(where(p));
   $('route').hidden = $('fly').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
   $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
@@ -933,7 +937,7 @@ function loadSpace() {         // rachunki nieba są duże, więc dopiero gdy kt
   spaceLoading ??= Promise.all([add('vendor/astronomy.js'), add('vendor/satellite.js')]).then(() => add('space.js')).then(() => WPK.space.start())
     .then(() => { card(); draw(); }).catch(e => { console.error(e); spaceLoading = null; });
 }
-window.WPK = { ver: VER, badge, mapsAt, more, ear, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
+window.WPK = { ver: VER, badge, mapsAt, more, ear, reveal, $, g, rad, polar, text, free, num, clock, plural, calm, plane: () => map, size: () => [W, H], home: () => home, view: () => view, radar, redraw: () => { card(); draw(); } };
 
 /* ---------- dla panelu: warstwy, filtry, ukrywanie, szukanie ---------- */
 const labelOf = p => p.L === 'rail' ? p.line : p.L === 'city' ? `${RIDE[p.type][1]} ${p.line}` : p.L === 'air' || p.L === 'sea' ? p.call || p.reg || p.type || 'Bez nazwy' : p.name;
@@ -958,7 +962,7 @@ WPK.app = {
     return { name: labelOf(p), sign: signOf(p), hide: () => hide({ L: p.L, id: p.id, label: labelOf(p) }), group: group && groupName(p),
       hideGroup: () => hide({ L: p.L, group, label: groupName(p) }), onlyGroup: () => { rules.only[p.L] = { group, label: groupName(p) }; saveRules(); } };
   },
-  keysChanged: () => { flights.clear(); card(); },
+  keysChanged: () => { flights.clear(); extra.cam.key = ''; card(); },
   changed: saveRules, reset() { rules = WPKF.fresh(); saveRules(); },
   search(words) {
     const w = words.trim().toLowerCase(); if (!w) return [];

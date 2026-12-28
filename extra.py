@@ -258,6 +258,7 @@ FEEDS = {
     "aurora": Feed("aurora", aurora, 600),
 }
 NEAR = {}                   # warstwy zależne od miejsca: funkcja(lat, lon, r) -> (punkty, ile jeszcze czeka)
+MORE = {}                   # punkty dokładane do warstwy z drugiego źródła: funkcja(lat, lon, r)
 MOST = 500                  # tyle punktów jednej warstwy wysyłamy najwyżej
 
 
@@ -271,6 +272,7 @@ def points(layer, lat, lon, r):
         return {"items": rows, "ok": feed.ok}
     rows = sorted(((km(lat, lon, p["lat"], p["lon"]), p) for p in rows), key=lambda x: x[0])
     rows = [p for d, p in rows if d <= r]
+    rows = MORE[layer](lat, lon, r) + rows if layer in MORE else rows
     wait = int(not feed.ready.is_set())     # pierwsze pobranie jeszcze trwa
     if layer == "smog":
         rows, wait = smog_near(rows)

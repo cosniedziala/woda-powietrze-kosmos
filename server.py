@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlparse
 
 import city, extra, klucze, live, rail, vessel
 extra.FEEDS.update(live.FEEDS)
+extra.MORE.update(live.MORE)
 try:                        # kolejne warstwy z osobnego pliku, opcjonalnie
     import extra2
     extra.FEEDS.update(getattr(extra2, "FEEDS", {}))
@@ -502,7 +503,7 @@ class Handler(SimpleHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", 0))
             if not 0 < n <= 4000:
                 raise klucze.Bad("Nieprawidłowe dane")
-            klucze.save(json.loads(self.rfile.read(n)), {"flightbyte": fb_check})
+            klucze.save(json.loads(self.rfile.read(n)), {"flightbyte": fb_check, "windy": live.windy_check})
         except klucze.Bad as e:
             return self.reply(400, {"error": str(e)})
         except ValueError:

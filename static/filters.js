@@ -19,7 +19,7 @@ const fresh = () => ({
   city: { offCity: [], offType: [], lines: '' },
   rail: { off: [], late: false, text: '' },
   ski: { open: false }, ev: { min: 0 }, river: { hot: false }, quake: { min: 2.5 }, bike: { full: false },
-  orbit: { off: [] }, cam: { off: [] }, sdr: { off: [] },
+  orbit: { off: [] }, cam: { off: [], view: false }, sdr: { off: [] },
   hidden: [], only: {},
 });
 // zapisane ustawienia mogą pochodzić ze starszej wersji, więc uzupełniamy braki
@@ -64,7 +64,7 @@ function own(p, f) {                  // filtry danej warstwy
   if (p.L === 'ev') return p.val >= f.ev.min;
   if (p.L === 'river') return !f.river.hot || p.lvl >= 2;
   if (p.L === 'quake') return p.val >= f.quake.min;
-  if (p.L === 'cam') return !f.cam.off.includes(p.kind);
+  if (p.L === 'cam') return !f.cam.off.includes(p.kind) && (!f.cam.view || !!(p.play || p.photo));
   if (p.L === 'sdr') return Object.keys(p.bands).some(b => !f.sdr.off.includes(b));
   if (p.L === 'bike') return !f.bike.full || p.val > 0;
   return true;

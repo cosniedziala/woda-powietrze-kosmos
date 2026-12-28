@@ -58,8 +58,9 @@ function build() {
     chips(chip('Tylko spóźnione o 5 minut i więcej', f.rail.late, () => { f.rail.late = !f.rail.late; redo(); })),
     entry('Nazwa lub najbliższa stacja', f.rail.text, 'np. IC, Gniezno', x => f.rail.text = x)));
   if (on.orbit) out.push(part('orbit', 'Filtry satelitów', chips(...[['station', 'Stacje i teleskop', 'station'], ['sat', 'Satelity', 'sat'], ['stage', 'Człony rakiet', 'stage']].map(([k, name, icon]) => chip(name, !f.orbit.off.includes(k), () => { toggle(f.orbit.off, k); redo(); }, undefined, icon)))));
-  const kinds = (L, title, list) => on[L] && out.push(part(L, title, chips(...list.map(([k, name, color]) => chip(name, !f[L].off.includes(k), () => { toggle(f[L].off, k); redo(); }, color)))));
-  kinds('cam', 'Filtry kamer', [['road', 'Drogi', '#ffcf5c'], ['sea', 'Morze i porty', '#7fd3e6'], ['hill', 'Góry', '#c9e2a0'], ['town', 'Miasta i inne', '#f3efe6']]);
+  const kinds = (L, title, list, ...more) => on[L] && out.push(part(L, title, chips(...list.map(([k, name, color]) => chip(name, !f[L].off.includes(k), () => { toggle(f[L].off, k); redo(); }, color))), ...more));
+  kinds('cam', 'Filtry kamer', [['road', 'Drogi', '#ffcf5c'], ['sea', 'Woda i porty', '#7fd3e6'], ['hill', 'Góry', '#c9e2a0'], ['town', 'Miasta i inne', '#f3efe6']],
+    chips(chip('Tylko z obrazem na karcie', f.cam.view, () => { f.cam.view = !f.cam.view; redo(); })));
   kinds('sdr', 'Filtry nasłuchu', [['air', 'Samoloty', '#9fe3ff'], ['sea', 'Statki', '#7fe0c3'], ['iss', 'ISS i radioamatorzy', '#ffe9a8']]);
   if (on.stars) out.push(el('p', { className: 'hint' }, 'Gwiazdy i planety widać na radarze: środek to niebo nad głową, brzeg to horyzont. Na mapie ta warstwa pokazuje, gdzie jest noc.'));
   const rest = [on.ski && chip('Tylko czynne stoki', f.ski.open, () => { f.ski.open = !f.ski.open; redo(); }),
@@ -85,7 +86,7 @@ function mark() { const n = F.active(app.filters()); $('fcount').textContent = n
 function open(yes) {
   if (yes) WPK.settings?.close();
   box.hidden = !yes; $('layers').setAttribute('aria-expanded', yes); document.body.classList.toggle('paneled', yes);
-  if (yes) { $('place').hidden = true; build(); }
+  if (yes) { $('place').hidden = true; build(); WPK.reveal(); }
 }
 $('layers').onclick = () => open(box.hidden);
 $('pshut').onclick = () => { open(false); $('layers').focus(); };

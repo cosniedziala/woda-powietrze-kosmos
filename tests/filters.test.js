@@ -39,4 +39,5 @@ test('kamery i nasłuch', () => {
   const cam = { L: 'cam', id: 'c', kind: 'road' }, sdr = { L: 'sdr', id: 'x', bands: { air: ['A'], iss: [] } };
   assert.ok(F.passes(cam, F.fresh())); assert.ok(!F.passes(cam, rules({ cam: { off: ['road'] } })));
   assert.ok(F.passes(sdr, rules({ sdr: { off: ['air'] } }))); assert.ok(!F.passes(sdr, rules({ sdr: { off: ['air', 'iss'] } }))); assert.equal(F.active(rules({ cam: { off: ['sea'] } })), 1);
+  assert.ok(!F.passes(cam, rules({ cam: { view: true } }))); assert.ok(F.passes({ ...cam, play: 'x' }, rules({ cam: { view: true } })));
 });

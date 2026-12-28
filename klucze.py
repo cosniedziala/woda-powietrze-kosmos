@@ -13,6 +13,7 @@ lock = threading.Lock()
 # id, nazwa, adres strony z kluczem, opis, zmienna środowiskowa jako zapas
 KEYED = [
     ("flightbyte", "FlightByte", "https://app.flightbyte.dev", "Rozkład lotu, status, terminal, bramka i taśma bagażowa na karcie samolotu", "FLIGHTBYTE_KEY"),
+    ("windy", "Windy Webcams", "https://api.windy.com/keys", "Więcej kamer, z podglądem na karcie", "WINDY_KEY"),
     ("plk", "PKP PLK", "https://www.plk-sa.pl", "Na razie nieużywany, pociągi podaje Transitous", "PLK_KEY"),
 ]
 FREE = [

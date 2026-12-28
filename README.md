@@ -20,7 +20,7 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 | `KONTAKT` | adres strony lub repozytorium w nagłówku User-Agent, proszą o niego niektóre źródła |
 | `STATE_DIRECTORY` | folder na rozkłady i zapamiętane dane |
 | `WLASCICIEL` | adresy osób, które mogą zapisywać klucze w Ustawieniach, po przecinku; serwer rozpoznaje je po nagłówku `X-User` z bramki logowania. `*` pozwala każdemu, więc używaj go tylko w domu. Bez tej zmiennej zapis jest wyłączony |
-| `FLIGHTBYTE_KEY` | klucz FlightByte, jeśli nie chcesz go wpisywać w Ustawieniach |
+| `FLIGHTBYTE_KEY`, `WINDY_KEY` | klucze FlightByte i Windy Webcams, jeśli nie chcesz ich wpisywać w Ustawieniach |
 
 ## Pliki
 
@@ -30,7 +30,7 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 - `city.py`: komunikacja miejska (GTFS i GTFS-Realtime)
 - `rail.py`: pociągi i autokary z [Transitous](https://transitous.org/sources/); pozycja jest liczona z trasy i opóźnienia, nie z GPS
 - `extra.py`, `extra2.py`: pozostałe warstwy
-- `live.py`: kamery na żywo z OpenStreetMap i publiczne odbiorniki radiowe z Receiverbook; program tylko prowadzi na strony właścicieli
+- `live.py`: kamery na żywo z OpenStreetMap i Windy (potrzebny darmowy klucz) oraz publiczne odbiorniki radiowe z Receiverbook; program tylko prowadzi na strony właścicieli
 - `static/ikony.js`: kształty ikon i dobór ikony do rodzaju samolotu, statku, pojazdu i punktu
 - `static/filters.js`: filtry i ukrywanie, `static/warstwy2.js`: opis i wygląd dodatkowych warstw
 

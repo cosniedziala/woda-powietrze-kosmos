@@ -47,7 +47,7 @@ WPKL.push(
   { id: 'radio', group: 'Radio i nasłuch', name: 'Stacje radiowe', every: 7200, credit: `Radio: ${link('https://www.radio-browser.info', 'Radio Browser')}`,
     color: p => '#ff9fc2',
     draw(g, p, x, y, z) { g.translate(x, y); const k = z > 8 ? 1 : .6; g.scale(k, k); WPKI.draw(g, 'tower', this.color(p)); return { r: 11, show: z > 7 }; } },
-  { id: 'cam', group: 'Kamery na żywo', name: 'Kamery na żywo', every: 3600, stamp: '', credit: `Kamery: © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}`,
+  { id: 'cam', group: 'Kamery na żywo', name: 'Kamery na żywo', every: 3600, stamp: '', credit: `Kamery: © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} · Webcams provided by ${link('https://www.windy.com/', 'windy.com')} - ${link('https://www.windy.com/webcams/add', 'add new webcam')}`,
     color: p => ({ road: '#ffcf5c', sea: '#7fd3e6', hill: '#c9e2a0' })[p.kind] || '#f3efe6',
     draw(g, p, x, y, z) { const r = z > 9 ? 10 : 4; WPKI.sign(g, 'cam', x, y, r, this.color(p)); return { r, show: z > 11 }; } },
   { id: 'sdr', group: 'Radio i nasłuch', name: 'Nasłuch', every: 3600, stamp: '', credit: `Nasłuch: ${link('https://www.receiverbook.de', 'Receiverbook')} i właściciele odbiorników`,

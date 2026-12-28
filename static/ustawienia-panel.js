@@ -53,7 +53,7 @@ async function open(yes) {
   if (box.hidden === !yes) return;
   if (yes) { if (!$('panel').hidden) $('pshut').click(); $('place').hidden = true; }
   box.hidden = !yes; $('gear').setAttribute('aria-expanded', yes); document.body.classList.toggle('paneled', yes || !$('panel').hidden); if (!yes) { body.replaceChildren(); return; }
-  editing = notice = null; body.replaceChildren(el('p', { className: 'hint' }, 'Wczytuję'));
+  WPK.reveal(); editing = notice = null; body.replaceChildren(el('p', { className: 'hint' }, 'Wczytuję'));
   try { const r = await fetch('api/sources', { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw 0; data = await r.json(); if (!box.hidden) build(); }
   catch { body.replaceChildren(el('p', { className: 'hint' }, 'Nie udało się wczytać ustawień. Zamknij je i otwórz ponownie.')); }
 }

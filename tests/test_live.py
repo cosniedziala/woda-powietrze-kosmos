@@ -23,5 +23,24 @@ class Live(unittest.TestCase):
         self.assertEqual([(r["kind"], r["link"], bool(r["photo"])) for r in rows], [("sea", "https://a.pl/x.jpg", True), ("road", "http://b.pl/", False), ("hill", "https://g.at/", False)])
 
 
+    def test_windy(self):
+        cam = lambda id, live, status="active", *kinds: {"title": f"K{id}", "webcamId": id, "status": status, "location": {"latitude": 52.4, "longitude": 16.9}, "categories": [{"id": k} for k in kinds],
+                                                         "player": {"day": f"https://webcams.windy.com/{id}/day", **({"live": f"https://webcams.windy.com/{id}/live"} if live else {})}}
+        asked = []
+        def ask(key, **q):
+            asked.append((key, q["offset"])); return {"total": 60, "webcams": [cam(1, True, "active", "lake"), cam(2, False), cam(3, True, "inactive")] if not q["offset"] else []}
+        old = live.windy_ask, live.klucze.get
+        try:
+            live.windy_ask, live.klucze.get = ask, lambda name: ""
+            self.assertEqual((live.windy(52, 17, 100), asked), ([], []))
+            live.klucze.get = lambda name: "tajny"
+            rows = live.windy(52, 17, 100); live.windy(52, 17, 100)
+            self.assertEqual(asked, [("tajny", 0), ("tajny", 50)])
+            self.assertEqual([(r["kind"], r["play"][-4:]) for r in rows], [("sea", "live"), ("town", "/day")])
+            self.assertNotIn("tajny", str(rows))
+        finally:
+            live.windy_ask, live.klucze.get = old
+
+
 if __name__ == "__main__":
     unittest.main()
