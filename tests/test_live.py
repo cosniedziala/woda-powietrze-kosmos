@@ -13,7 +13,7 @@ class Live(unittest.TestCase):
 
     def test_bands_from_status(self):
         p = lambda name, mhz, wide=2.0: {"name": name, "center_freq": mhz * 1e6, "sample_rate": wide * 1e6}
-        got = live.bands({"sdrs": [{"profiles": [p("AirBand1", 120.85), p("2m", 145), p("SEA", 156.5), p("AIS", 157), p("🔑 AIR", 119), p("FM", 98)]}, {}]})
+        got = live.bands({"sdrs": [{"profiles": [p("AirBand1", 120.85), p("2m", 145), p("SEA", 156.5), p("AIS", 157), p("NOAA", 136.5), p("🔑 AIR", 119), p("FM", 98)]}, {}]})
         self.assertEqual(got, {"air": ["AirBand1"], "iss": ["2m"], "sea": ["SEA"]})
 
     def test_cams(self):

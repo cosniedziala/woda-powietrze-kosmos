@@ -510,7 +510,7 @@ function ear(at, band, reach) {
   for (const e of ears || []) if (e.bands[band]) { const km = polar(at, e).km; if (km < d) { d = km; best = e; } }
   if (!best || !/^https?:\/\//.test(best.link)) return false;
   const list = best.bands[band], b = document.createElement('b'), s = document.createElement('small'); b.textContent = band === 'iss' ? 'Nasłuch 145,8 MHz' : 'Posłuchaj radia w tej okolicy';
-  s.textContent = `${best.name}${band === 'iss' ? '.' : ', '}${band === 'iss' ? '' : num(d) + ' km od obiektu.'}` + (list.length ? ` Po wejściu wybierz: ${list.slice(0, 3).join(' albo ')}` : ''); $('a-ear').replaceChildren(b, s); $('a-ear').href = best.link; $('a-ear').hidden = false; return true;
+  s.textContent = `${best.name}${band === 'iss' ? '.' : `, ${num(d)} km od obiektu.`}` + (list.length ? ` Po wejściu wybierz: ${list.slice(0, 3).join(' albo ')}` : ''); $('a-ear').replaceChildren(b, s); $('a-ear').href = best.link; $('a-ear').hidden = false; return true;
 }
 const airReach = p => p.alt > 100 ? Math.min(350, 3.2 * (Math.sqrt(p.alt) + 4)) : 25;     // fale tego pasma nie sięgają za horyzont
 let player = null, playing = null;

@@ -43,6 +43,7 @@ python3 tests/test_rail.py
 python3 tests/test_vessel.py
 python3 tests/test_schedule.py
 python3 tests/test_klucze.py
+python3 tests/test_live.py
 ```
 
 ## Dane i licencje

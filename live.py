@@ -111,7 +111,7 @@ def bands(status):              # {"air": ["AirBand1", ...]}: które nastawy odb
     for sdr in status.get("sdrs") or []:
         for p in sdr.get("profiles") or []:
             name = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]*>", "", str(p.get("name", ""))))).strip()
-            if not name or "🔑" in name or re.search(r"\bais\b|ads-?b", name, re.I):       # na hasło albo same dane
+            if not name or "🔑" in name or re.search(r"\bais\b|ads-?b|noaa|acars|meteor|\bvdl", name, re.I):       # na hasło albo same dane
                 continue
             half = p["sample_rate"] / 2
             for band, (lo, hi) in BANDS.items():
