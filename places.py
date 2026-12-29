@@ -65,6 +65,8 @@ def store(path, poland, world, districts, ports):
             if r[6] != "P" or r[7] in ("PPLH", "PPLQ", "PPLW") or (r[8] == "PL") != home:
                 continue
             area = ""
+            if home and r[1] == "Warsaw":       # jedyne polskie miasto, które GeoNames podaje po angielsku
+                r[1], r[3] = "Warszawa", r[3] + ",Warsaw"
             if home:
                 part = county.get(f"PL.{r[10]}.{r[11]}", "").replace("Powiat ", "powiat ")
                 area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", part if part != r[1] else "", LANDS.get(r[10], "")) if x)
@@ -79,15 +81,16 @@ def store(path, poland, world, districts, ports):
         size = size if a["scheduled_service"] == "yes" or size < 5000 else size // 6
         icao, iata, town = a.get("icao_code") or a.get("gps_code") or a["ident"], a["iata_code"], a["municipality"]
         keys = {t for x in [a["name"], *a["keywords"].split(","), icao, iata, town] if x.strip() for t in tails(fold(x))}
+        city = set()
         if size > 5000 and town:        # „Warszawa” znajdzie też „Warsaw”
             near = db.execute("select s.id, s.name, s.lat, s.lon from keys k join spots s on s.id=k.spot where k.key=? and s.cc=? and s.port=0 order by s.pop desc limit 1", (fold(town.split("(")[0].split("/")[0]), a["iso_country"])).fetchone()
             away = near and km(near[2], near[3], float(a["latitude_deg"]), float(a["longitude_deg"]))
             if near and away < 90:
                 size = int(size / (1 + away / 15))      # Okęcie przed Modlinem
-                keys |= {k for k, in db.execute("select key from keys where spot=?", near[:1])}
+                city = {k for k, in db.execute("select key from keys where spot=?", near[:1])}
                 town = near[1]
         code = " / ".join(dict.fromkeys(x for x in (iata, icao) if x))
-        add(1, a["name"], ", ".join(x for x in (KIND[a["type"]], town if fold(town) not in fold(a["name"]) else "") if x), a["iso_country"], a["latitude_deg"], a["longitude_deg"], size, code, ((k, None) for k in keys - {"airport", ""}))
+        add(1, a["name"], ", ".join(x for x in (KIND[a["type"]], town if fold(town) not in fold(a["name"]) else "") if x), a["iso_country"], a["latitude_deg"], a["longitude_deg"], size, code, ((k, "miasto" if k in city else None) for k in (keys | city) - {"airport", ""}))
     db.execute("drop index known")
     db.commit()
     db.close()
@@ -133,9 +136,9 @@ def find(text, lat=None, lon=None):
                     """select k.key, k.label, s.id, s.name, s.note, s.cc, s.lat, s.lon, s.pop, s.code from keys k join spots s on s.id=k.spot
                        where k.key>=? and k.key<? and s.port=? order by k.key=? desc, s.pop desc limit 400""", (key, key + "\uffff", port, key)):
                 far = km(lat, lon, a, o) if lat is not None else 300
-                score = 3 * (k == key) + math.log10(pop + 50) - .8 * math.log10(far + 20) + (cc == "PL") - 1.5 * bool(label)
+                score = 3 * (k == key) + math.log10(pop + 50) - .8 * math.log10(far + 20) + (cc == "PL") + (.6 if port else -1.5) * bool(label)      # lotnisko tego miasta przed lotniskiem, które ma je tylko w nazwie
                 if id not in best or score > best[id][0]:
-                    best[id] = score, {"name": label or title, **({"real": title} if label and label != title else {}), "note": note, "cc": cc, "lat": a, "lon": o, "pop": pop, **({"code": code} if code else {})}
+                    best[id] = score, {"name": title if port else label or title, **({"real": title} if not port and label and label != title else {}), "note": note, "cc": cc, "lat": a, "lon": o, "pop": pop, **({"code": code} if code else {})}
             out[name] = [x for _, x in sorted(best.values(), key=lambda x: -x[0])[:most]]
     finally:
         db.close()

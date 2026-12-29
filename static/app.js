@@ -105,6 +105,7 @@ function credit() {
   x.push(online ? `Mapa: ${link('https://openfreemap.org', 'OpenFreeMap')} © ${link('https://www.openmaptiles.org/', 'OpenMapTiles')}, dane © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}` : 'Mapa: Natural Earth');
   if (!demo && (on.orbit || on.stars)) x.push(`Orbity: ${link('https://celestrak.org', 'CelesTrak')}`, 'Gwiazdy: d3-celestial', `Zorza: ${link('https://www.swpc.noaa.gov', 'NOAA SWPC')}`);
   if (!demo) {
+    x.push(`Wyszukiwarka: ${link('https://www.geonames.org', 'GeoNames')} (CC BY 4.0), ${link('https://ourairports.com', 'OurAirports')}`);
     if (on.air) x.push(`Samoloty: ${link('https://adsb.fi', 'adsb.fi')}, ${link('https://adsb.lol', 'adsb.lol')}`, `Trasy: ${link('https://www.adsbdb.com', 'adsbdb')}, ${link('https://hexdb.io', 'hexdb')}`, `Starty: ${link('https://opensky-network.org', 'OpenSky')}`);
     if (on.sea) x.push(`Statki: ${link('https://openwaters.io/ais/', 'Open Waters AIS')} (${link('https://www.aishub.net', 'AISHub')}, Kystverket, Digitraffic, stacje ochotników). Nie do nawigacji.`, `Porty: ${link('https://github.com/datasets/un-locode', 'UN/LOCODE')}`, `Zdjęcia statków: ${link('https://commons.wikimedia.org', 'Wikimedia Commons')}`);
     if (on.city) x.push(`Komunikacja: ZTM Poznań, ZTM Warszawa przez ${link('https://mkuran.pl/gtfs/', 'mkuran.pl')}, ZTP Kraków, MPK Wrocław, Łódź, ZTM Gdańsk, ZDiTM Szczecin`);

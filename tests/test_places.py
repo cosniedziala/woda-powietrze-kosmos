@@ -17,9 +17,9 @@ class Places(unittest.TestCase):
     def setUpClass(cls):
         places.DB = os.path.join(tempfile.mkdtemp(), "m.db")
         places.store(places.DB, [town("Poznań", "PL", 52.4, 16.9, 570000, county="3064"), town("Tarnowo Podgórne", "PL", 52.46, 16.66, 4000), town("Nowa Wieś", "PL", 52.3, 16.9, 0), town("Nowa Wieś", "PL", 50, 22, 0, "80", "1801"),
-                                 town("Warszawa", "PL", 52.23, 21.01, 1700000, "78", "1465", "Warsaw,Varsovie"), town("Dawna", "PL", 52, 17, 0, kind="PPLH")],
+                                 town("Warsaw", "PL", 52.23, 21.01, 1700000, "78", "1465", "Warszawa,Varsovie"), town("Nowy Dwór", "PL", 52.45, 20.67, 28000, "78", "1414"), town("Dawna", "PL", 52, 17, 0, kind="PPLH")],
                      [town("Vienna", "AT", 48.2, 16.37, 1691468, other="Wieden,Wiedeń,Vídeň,Wien,VIE,Вена"), town("Poznań", "PL", 52.4, 16.9, 570000)], "PL.86.3021\tPowiat poznański\tx\t1\nPL.86.3064\tPoznań\tx\t2\n",
-                     [port("Poznań-Ławica Airport", "EPPO", "POZ", "Poznań", 52.42, 16.82), port("Warsaw Chopin Airport", "EPWA", "WAW", "Warsaw", 52.16, 20.97, words="Okęcie"), port("Stare", "XXXX", "", "", 1, 1, type="closed")])
+                     [port("Poznań-Ławica Airport", "EPPO", "POZ", "Poznań", 52.42, 16.82), port("Warsaw Chopin Airport", "EPWA", "WAW", "Warsaw", 52.16, 20.97, words="Okęcie"), port("Warsaw Modlin Airport", "EPMO", "WMI", "Nowy Dwór", 52.45, 20.65, words="Warszawa"), port("Stare", "XXXX", "", "", 1, 1, type="closed")])
 
     def names(self, q, kind="places", **at):
         return [p["name"] for p in places.find(q, **at)[kind]]
@@ -40,9 +40,11 @@ class Places(unittest.TestCase):
             self.assertEqual(places.find("nowa wies", lat, lon)["places"][0]["note"], land)
 
     def test_airports(self):
-        for q, want in (("epwa", "Warsaw Chopin Airport"), ("okęcie", "Warsaw Chopin Airport"), ("warszawa", "Warsaw Chopin Airport"), ("POZ", "Poznań-Ławica Airport"), ("lotnisko ławica", "Poznań-Ławica Airport")):
+        for q, want in (("epwa", "Warsaw Chopin Airport"), ("okęcie", "Warsaw Chopin Airport"), ("POZ", "Poznań-Ławica Airport"), ("lotnisko ławica", "Poznań-Ławica Airport")):
             self.assertEqual(self.names(q, "airports"), [want], q)
-        self.assertEqual(self.names("lotnisko poznań"), [])
+        for q in ("warszawa", "lotnisko warsaw"):
+            self.assertEqual(self.names(q, "airports"), ["Warsaw Chopin Airport", "Warsaw Modlin Airport"], q)
+        self.assertEqual(self.names("warsaw"), ["Warszawa"]); self.assertEqual(self.names("lotnisko poznań"), [])
         self.assertEqual(places.find("waw")["airports"][0]["code"], "WAW / EPWA")
 
     def test_odd_input(self):
