@@ -66,7 +66,8 @@ def store(path, poland, world, districts, ports):
                 continue
             area = ""
             if home:
-                area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", county.get(f"PL.{r[10]}.{r[11]}", "").replace("Powiat ", "powiat ").replace(r[1], "", r[1] == county.get(f"PL.{r[10]}.{r[11]}")), LANDS.get(r[10], "")) if x)
+                part = county.get(f"PL.{r[10]}.{r[11]}", "").replace("Powiat ", "powiat ")
+                area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", part if part != r[1] else "", LANDS.get(r[10], "")) if x)
             known = names(r[1], [r[2], *r[3].split(",")] if int(r[14] or 0) >= 5000 or not home else [r[2]])
             main = fold(r[1])
             add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, None if home else v) for k, v in known.items() if k != main)])
