@@ -65,6 +65,7 @@ def store(path, poland, world, districts, ports):
             known = names(r[1], [r[2], *r[3].split(",")] if int(r[14] or 0) >= 5000 or not home else [r[2]])
             main = fold(r[1])
             add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, v) for k, v in known.items() if k != main)])
+    db.execute("create index known on keys(spot)")      # tylko na czas wczytywania
     for a in ports:
         size = SIZE.get(a["type"])
         if not size or a["type"] == "heliport" and a["iso_country"] != "PL":
@@ -79,6 +80,7 @@ def store(path, poland, world, districts, ports):
                 town = near[1]
         code = " / ".join(dict.fromkeys(x for x in (iata, icao) if x))
         add(1, a["name"], ", ".join(x for x in (KIND[a["type"]], town if fold(town) not in fold(a["name"]) else "") if x), a["iso_country"], a["latitude_deg"], a["longitude_deg"], size, code, ((k, None) for k in keys - {"airport", ""}))
+    db.execute("drop index known")
     db.commit()
     db.close()
 
