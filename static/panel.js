@@ -93,11 +93,29 @@ $('pshut').onclick = () => { open(false); $('layers').focus(); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) open(false); });
 
 const input = $('find'), found = $('found');
-function search() {
-  const hits = app.search(input.value); found.hidden = !input.value.trim();
-  found.replaceChildren(...(hits.length ? hits.map(h => { const b = el('button', { type: 'button', onclick: () => { input.value = ''; search(); if (!wide()) open(false); app.goTo(h.id); } }, el('b', {}, h.name), el('small', {}, h.note)); b.insertAdjacentHTML('afterbegin', WPKI.svg(...h.sign)); return b; })
-    : [el('p', { className: 'hint' }, 'Nic takiego nie ma w wczytanym obszarze. Szukam tylko we włączonych warstwach.')]));
+let spots = { q: '', places: [], airports: [] }, soon = 0, asked = null;
+const lands = new Intl.DisplayNames(['pl'], { type: 'region' }), landOf = cc => { try { return cc && cc !== 'PL' ? lands.of(cc) : ''; } catch { return ''; } };
+function ask() {              // miejscowości i lotniska zna serwer, pytamy po chwili przerwy w pisaniu
+  clearTimeout(soon); asked?.abort(); const q = input.value.trim(); if (q === spots.q) return; if (q.length < 2) { spots = { q, places: [], airports: [] }; return; }
+  soon = setTimeout(async () => {
+    const mine = asked = new AbortController(), a = app.center();
+    try { const r = await fetch(`api/find?q=${encodeURIComponent(q)}&lat=${a.lat.toFixed(1)}&lon=${a.lon.toFixed(1)}`, { signal: mine.signal }); if (!r.ok) throw 0; spots = { ...await r.json(), q }; }
+    catch { if (mine.signal.aborted) return; spots = { q, places: [], airports: [], failed: true }; }
+    if (input.value.trim() === q) search();
+  }, 180);
 }
+function hit(name, note, sign, go) {
+  const b = el('button', { type: 'button', onclick: () => { input.value = ''; search(); if (!wide()) open(false); go(); } }, el('b', {}, name), el('small', {}, note)); b.insertAdjacentHTML('afterbegin', WPKI.svg(...sign)); return b;
+}
+function search() {
+  ask();
+  const q = input.value.trim(), list = (title, items) => items.length ? [el('h3', {}, title), ...items] : [], busy = q.length > 1 && spots.q !== q;
+  const towns = list('Miejscowości', spots.places.map(p => hit(p.name, [p.real, p.note || landOf(p.cc)].filter(Boolean).join(', ') || 'Polska', ['town', '#f3efe6'], () => app.goPlace(p))));
+  const ports = list('Lotniska', spots.airports.map(p => hit(p.name, [p.code, p.note, landOf(p.cc)].filter(Boolean).join(', '), ['port', '#9fe3ff'], () => app.goPlace(p, true))));
+  const seen = list('Na mapie', app.search(q).map(h => hit(h.name, h.note, h.sign, () => app.goTo(h.id)))), all = /\d/.test(q) ? [...seen, ...ports, ...towns] : [...towns, ...ports, ...seen];
+  found.hidden = !q; const top = found.scrollTop; found.replaceChildren(...(all.length ? all : [el('p', { className: 'hint' }, busy ? 'Szukam' : spots.failed ? 'Nie udało się wyszukać, spróbuj ponownie' : spots.wait ? 'Lista miejscowości jeszcze się wczytuje, spróbuj za minutę' : q.length < 2 ? 'Wpisz co najmniej dwie litery' : 'Nic takiego nie ma. Pojazdów szukam tylko we włączonych warstwach i wczytanym obszarze.')])); found.scrollTop = top;
+}
+input.onkeydown = e => { if (e.key === 'Enter' && spots.q === input.value.trim()) found.querySelector('button')?.click(); };
 input.oninput = search;
 WPK.panel = { build: () => { if (!box.hidden) build(); mark(); } };
 mark();

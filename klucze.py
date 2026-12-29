@@ -40,7 +40,7 @@ FREE = [
                               ("NASA EONET", "https://eonet.gsfc.nasa.gov", "Zjawiska na Ziemi"), ("Starport", "https://starport.im", "Zakłócenia GPS"),
                               ("kanari.io", "https://kanari.io", "Pożary z satelity"), ("CelesTrak", "https://celestrak.org", "Orbity satelitów"),
                               ("NOAA SWPC", "https://www.swpc.noaa.gov", "Zorza"), ("The Space Devs", "https://thespacedevs.com", "Starty rakiet")]),
-    ("Mapa", [("OpenFreeMap", "https://openfreemap.org", "Podkład mapy")]),
+    ("Mapa i wyszukiwarka", [("OpenFreeMap", "https://openfreemap.org", "Podkład mapy"), ("GeoNames", "https://www.geonames.org", "Nazwy miejscowości, CC BY 4.0"), ("OurAirports", "https://ourairports.com", "Lotniska")]),
 ]
 
 

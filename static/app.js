@@ -807,6 +807,9 @@ function draw() {
       }
     }
   } else if (!far) { g.fillStyle = '#ff8a5c'; g.beginPath(); g.arc(h.x, h.y, 5, 0, 7); g.fill(); }
+  if (spot?.mark) {           // miejsce z wyszukiwarki
+    const q = project(spot), y = q.y - 13; if (!q.out) { WPKI.sign(g, spot.mark, q.x, y, 11, '#ff8a5c'); g.font = '600 15px Barlow,sans-serif'; const w = g.measureText(spot.name).width / 2 + 4; text(spot.name, q.x, y - 17, '#f3efe6', g.font, 'center'); boxes.push([q.x - 13, y - 13, q.x + 13, y + 13], [q.x - w, y - 32, q.x + w, y - 12]); }
+  }
   drawPoints(boxes); if (on.rail) drawRail(boxes); if (on.city) drawCity(boxes); if (on.sea) drawShips(boxes);
   const tilt = view === 'map' ? map.getBearing() : 0;
   spots.sort((a, b) => (a.p.id === picked) - (b.p.id === picked));
@@ -973,6 +976,12 @@ WPK.app = {
     for (const L in fleets) if (on[L]) fleets[L].forEach(add); for (const L in extra) if (on[L]) extra[L].items.forEach(add);
     if (on.orbit) out.push(...WPK.space?.search(w) || []);
     return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'pl', { numeric: true })).slice(0, 12);
+  },
+  center: () => area(),
+  goPlace(p, port) {          // miejscowość albo lotnisko z wyszukiwarki
+    choose(null); WPK.space?.select(null);
+    const km = port ? p.pop > 5e5 ? 10 : p.pop > 5000 ? 6 : 3 : p.pop > 4e5 ? 14 : p.pop > 1e5 ? 9 : p.pop > 2e4 ? 6 : p.pop > 3000 ? 4 : 2.5;
+    goSpot({ name: p.name, lat: p.lat, lon: p.lon, km, mark: port ? 'port' : 'town' });
   },
   goTo(id) {
     if (String(id).startsWith('orb:')) { const at = WPK.space.goTo(+id.slice(4)); if (at) { choose(null); WPK.space.goTo(+id.slice(4)); if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.min(map.getZoom(), 2.5), duration: calm ? 0 : 700 }); card(); draw(); } return; }

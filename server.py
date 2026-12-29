@@ -7,7 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import city, extra, klucze, live, rail, vessel
+import city, extra, klucze, live, places, rail, vessel
 extra.FEEDS.update(live.FEEDS)
 extra.MORE.update(live.MORE)
 try:                        # kolejne warstwy z osobnego pliku, opcjonalnie
@@ -537,6 +537,15 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/ride":   # przystanki jednego pociągu lub autokaru
             trip = parse_qs(u.query).get("id", [""])[0]
             return self.safe(lambda: rail.ride(trip)) if re.fullmatch(r"\d{8}_\d\d:\d\d_[\w.:|/+ -]{1,160}", trip) else self.reply(400, {"error": "id"})
+        if u.path == "/api/find":   # miejscowości i lotniska; środek mapy tylko układa kolejność
+            q = parse_qs(u.query)
+            try:
+                at = [float(q[k][0]) for k in ("lat", "lon")] if "lat" in q else [None, None]
+                if at[0] is not None and not (abs(at[0]) <= 90 and abs(at[1]) <= 180):
+                    raise ValueError
+            except (KeyError, ValueError):
+                return self.reply(400, {"error": "lat, lon"})
+            return self.safe(lambda: places.find(q.get("q", [""])[0][:80], *at))
         if u.path not in ("/api/aircraft", "/api/ships", "/api/city", "/api/points", "/api/rail"):
             return super().do_GET()
         try:
@@ -600,6 +609,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=city.keep_plans_fresh, daemon=True).start()
+    threading.Thread(target=places.keep_fresh, daemon=True).start()
     srv = ThreadingHTTPServer((HOST, PORT), partial(Handler, directory=STATIC))
     print(f"Na tym komputerze:  http://localhost:{PORT}")
     try:
