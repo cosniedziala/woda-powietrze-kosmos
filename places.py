@@ -35,11 +35,16 @@ def rows(data, name):           # wiersze pliku GeoNames z paczki zip
             yield line.rstrip("\n").split("\t")
 
 
-def names(main, others):        # klucz -> nazwa do pokazania; z „Wieden” i „Wiedeń” zostaje ta z ogonkami
+def polish(name):               # „Wiedeń” przed „Wieden”, a „Londyn” przed „Londýn”
+    odd = {c for c in name.lower() if not c.isascii()}
+    return 1 if not odd else 2 if odd <= set("ąćęłńóśźż") else 0
+
+
+def names(main, others):        # klucz -> nazwa do pokazania
     out = {fold(main): main}
     for x in others:
         key = fold(x)
-        if key and re.fullmatch(r"[a-z0-9 ]+", key) and (key not in out or out[key].isascii() and out[key] != main):
+        if re.fullmatch(r"[a-z0-9 ]+", key) and not (x.isupper() and len(x) < 5) and (key not in out or out[key] != main and polish(x) > polish(out[key])):
             out[key] = x
     return out
 
@@ -61,10 +66,10 @@ def store(path, poland, world, districts, ports):
                 continue
             area = ""
             if home:
-                area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", county.get(f"PL.{r[10]}.{r[11]}", "").replace("Powiat ", "powiat "), LANDS.get(r[10], "")) if x)
+                area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", county.get(f"PL.{r[10]}.{r[11]}", "").replace("Powiat ", "powiat ").replace(r[1], "", r[1] == county.get(f"PL.{r[10]}.{r[11]}")), LANDS.get(r[10], "")) if x)
             known = names(r[1], [r[2], *r[3].split(",")] if int(r[14] or 0) >= 5000 or not home else [r[2]])
             main = fold(r[1])
-            add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, v) for k, v in known.items() if k != main)])
+            add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, None if home else v) for k, v in known.items() if k != main)])
     db.execute("create index known on keys(spot)")      # tylko na czas wczytywania
     for a in ports:
         size = SIZE.get(a["type"])
@@ -75,7 +80,9 @@ def store(path, poland, world, districts, ports):
         keys = {t for x in [a["name"], *a["keywords"].split(","), icao, iata, town] if x.strip() for t in tails(fold(x))}
         if size > 5000 and town:        # „Warszawa” znajdzie też „Warsaw”
             near = db.execute("select s.id, s.name, s.lat, s.lon from keys k join spots s on s.id=k.spot where k.key=? and s.cc=? and s.port=0 order by s.pop desc limit 1", (fold(town.split("(")[0].split("/")[0]), a["iso_country"])).fetchone()
-            if near and km(near[2], near[3], float(a["latitude_deg"]), float(a["longitude_deg"])) < 90:
+            away = near and km(near[2], near[3], float(a["latitude_deg"]), float(a["longitude_deg"]))
+            if near and away < 90:
+                size = int(size / (1 + away / 15))      # Okęcie przed Modlinem
                 keys |= {k for k, in db.execute("select key from keys where spot=?", near[:1])}
                 town = near[1]
         code = " / ".join(dict.fromkeys(x for x in (iata, icao) if x))
@@ -125,7 +132,7 @@ def find(text, lat=None, lon=None):
                     """select k.key, k.label, s.id, s.name, s.note, s.cc, s.lat, s.lon, s.pop, s.code from keys k join spots s on s.id=k.spot
                        where k.key>=? and k.key<? and s.port=? order by k.key=? desc, s.pop desc limit 400""", (key, key + "\uffff", port, key)):
                 far = km(lat, lon, a, o) if lat is not None else 300
-                score = 3 * (k == key) + math.log10(pop + 50) - .8 * math.log10(far + 20) + (cc == "PL") - .5 * bool(label)
+                score = 3 * (k == key) + math.log10(pop + 50) - .8 * math.log10(far + 20) + (cc == "PL") - 1.5 * bool(label)
                 if id not in best or score > best[id][0]:
                     best[id] = score, {"name": label or title, **({"real": title} if label and label != title else {}), "note": note, "cc": cc, "lat": a, "lon": o, "pop": pop, **({"code": code} if code else {})}
             out[name] = [x for _, x in sorted(best.values(), key=lambda x: -x[0])[:most]]

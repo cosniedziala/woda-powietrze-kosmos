@@ -16,9 +16,9 @@ class Places(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         places.DB = os.path.join(tempfile.mkdtemp(), "m.db")
-        places.store(places.DB, [town("Poznań", "PL", 52.4, 16.9, 570000), town("Tarnowo Podgórne", "PL", 52.46, 16.66, 4000), town("Nowa Wieś", "PL", 52.3, 16.9, 0), town("Nowa Wieś", "PL", 50, 22, 0, "80", "1801"),
+        places.store(places.DB, [town("Poznań", "PL", 52.4, 16.9, 570000, county="3064"), town("Tarnowo Podgórne", "PL", 52.46, 16.66, 4000), town("Nowa Wieś", "PL", 52.3, 16.9, 0), town("Nowa Wieś", "PL", 50, 22, 0, "80", "1801"),
                                  town("Warszawa", "PL", 52.23, 21.01, 1700000, "78", "1465", "Warsaw,Varsovie"), town("Dawna", "PL", 52, 17, 0, kind="PPLH")],
-                     [town("Vienna", "AT", 48.2, 16.37, 1691468, other="Wieden,Wiedeń,Wien,Вена"), town("Poznań", "PL", 52.4, 16.9, 570000)], "PL.86.3021\tPowiat poznański\tx\t1\n",
+                     [town("Vienna", "AT", 48.2, 16.37, 1691468, other="Wieden,Wiedeń,Vídeň,Wien,VIE,Вена"), town("Poznań", "PL", 52.4, 16.9, 570000)], "PL.86.3021\tPowiat poznański\tx\t1\nPL.86.3064\tPoznań\tx\t2\n",
                      [port("Poznań-Ławica Airport", "EPPO", "POZ", "Poznań", 52.42, 16.82), port("Warsaw Chopin Airport", "EPWA", "WAW", "Warsaw", 52.16, 20.97, words="Okęcie"), port("Stare", "XXXX", "", "", 1, 1, type="closed")])
 
     def names(self, q, kind="places", **at):
@@ -32,6 +32,8 @@ class Places(unittest.TestCase):
     def test_foreign_name(self):
         p, = places.find("wiedeń")["places"]
         self.assertEqual((p["name"], p["real"], p["cc"]), ("Wiedeń", "Vienna", "AT"))
+        self.assertEqual(self.names("wied"), ["Wiedeń"]); self.assertEqual(self.names("vie"), ["Vienna"]); self.assertEqual(self.names("varsovie"), ["Warszawa"])
+        self.assertEqual(places.find("poznań")["places"][0]["note"], "wielkopolskie")
 
     def test_nearest_of_same_name(self):
         for lat, lon, land in ((52.4, 16.9, "powiat poznański, wielkopolskie"), (50, 22.1, "podkarpackie")):
