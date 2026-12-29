@@ -17,7 +17,7 @@ class Places(unittest.TestCase):
     def setUpClass(cls):
         places.DB = os.path.join(tempfile.mkdtemp(), "m.db")
         places.store(places.DB, [town("Poznań", "PL", 52.4, 16.9, 570000, county="3064"), town("Tarnowo Podgórne", "PL", 52.46, 16.66, 4000), town("Nowa Wieś", "PL", 52.3, 16.9, 0), town("Nowa Wieś", "PL", 50, 22, 0, "80", "1801"),
-                                 town("Warsaw", "PL", 52.23, 21.01, 1700000, "78", "1465", "Warszawa,Varsovie"), town("Nowy Dwór", "PL", 52.45, 20.67, 28000, "78", "1414"), town("Dawna", "PL", 52, 17, 0, kind="PPLH")],
+                                 town("Warsaw", "PL", 52.23, 21.01, 1700000, "78", "1465", "Warszawa,Varsovie"), town("Nowy Dwór", "PL", 52.45, 20.67, 28000, "78", "1414"), town("Zakopane", "PL", 49.3, 19.95, 27000, "77", "1217"), town("Jelcz", "PL", 51.03, 17.3, 30000, "72", "0215", "Zakłady"), town("Dawna", "PL", 52, 17, 0, kind="PPLH")],
                      [town("Vienna", "AT", 48.2, 16.37, 1691468, other="Wieden,Wiedeń,Vídeň,Wien,VIE,Вена"), town("Poznań", "PL", 52.4, 16.9, 570000)], "PL.86.3021\tPowiat poznański\tx\t1\nPL.86.3064\tPoznań\tx\t2\n",
                      [port("Poznań-Ławica Airport", "EPPO", "POZ", "Poznań", 52.42, 16.82), port("Warsaw Chopin Airport", "EPWA", "WAW", "Warsaw", 52.16, 20.97, words="Okęcie"), port("Warsaw Modlin Airport", "EPMO", "WMI", "Nowy Dwór", 52.45, 20.65, words="Warszawa"), port("Stare", "XXXX", "", "", 1, 1, type="closed")])
 
@@ -34,6 +34,9 @@ class Places(unittest.TestCase):
         self.assertEqual((p["name"], p["real"], p["cc"]), ("Wiedeń", "Vienna", "AT"))
         self.assertEqual(self.names("wied"), ["Wiedeń"]); self.assertEqual(self.names("vie"), ["Vienna"]); self.assertEqual(self.names("varsovie"), ["Warszawa"])
         self.assertEqual(places.find("poznań")["places"][0]["note"], "wielkopolskie")
+
+    def test_own_name_before_other_names(self):
+        self.assertEqual(self.names("zak", lat=52.4, lon=16.9), ["Zakopane", "Jelcz"])
 
     def test_nearest_of_same_name(self):
         for lat, lon, land in ((52.4, 16.9, "powiat poznański, wielkopolskie"), (50, 22.1, "podkarpackie")):

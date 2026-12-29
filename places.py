@@ -72,7 +72,7 @@ def store(path, poland, world, districts, ports):
                 area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", part if part != r[1] else "", LANDS.get(r[10], "")) if x)
             known = names(r[1], [r[2], *r[3].split(",")] if int(r[14] or 0) >= 5000 or not home else [r[2]])
             main = fold(r[1])
-            add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, None if home else v) for k, v in known.items() if k != main)])
+            add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, r[1] if home else v) for k, v in known.items() if k != main)])
     db.execute("create index known on keys(spot)")      # tylko na czas wczytywania
     for a in ports:
         size = SIZE.get(a["type"])
