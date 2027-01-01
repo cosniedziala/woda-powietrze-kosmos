@@ -32,6 +32,7 @@ Ustawienia przez zmienne środowiskowe, wszystkie opcjonalne:
 - `extra.py`, `extra2.py`: pozostałe warstwy
 - `live.py`: kamery na żywo z OpenStreetMap i Windy (potrzebny darmowy klucz) oraz publiczne odbiorniki radiowe z Receiverbook; program tylko prowadzi na strony właścicieli
 - `places.py`: wyszukiwarka miejscowości ([GeoNames](https://www.geonames.org), CC BY 4.0) i lotnisk ([OurAirports](https://ourairports.com))
+- `board.py`: karta miasta i lotniska: ludność ([Wikidata](https://www.wikidata.org)), przyjazdy i odjazdy na dobę (Transitous), przyloty i odloty ([AeroDataBox](https://aerodatabox.com), z kluczem)
 - `static/ikony.js`: kształty ikon i dobór ikony do rodzaju samolotu, statku, pojazdu i punktu
 - `static/filters.js`: filtry i ukrywanie, `static/warstwy2.js`: opis i wygląd dodatkowych warstw
 
@@ -46,6 +47,7 @@ python3 tests/test_schedule.py
 python3 tests/test_klucze.py
 python3 tests/test_live.py
 python3 tests/test_places.py
+python3 tests/test_board.py
 ```
 
 ## Dane i licencje

@@ -14,6 +14,7 @@ lock = threading.Lock()
 KEYED = [
     ("flightbyte", "FlightByte", "https://app.flightbyte.dev", "Rozkład lotu, status, terminal, bramka i taśma bagażowa na karcie samolotu", "FLIGHTBYTE_KEY"),
     ("windy", "Windy Webcams", "https://api.windy.com/keys", "Więcej kamer, z podglądem na karcie", "WINDY_KEY"),
+    ("aerodatabox", "AeroDataBox", "https://rapidapi.com/aedbx-aedbx/api/aerodatabox", "Przyloty i odloty na karcie miasta i lotniska. Wybierz darmowy plan Basic i skopiuj klucz X-RapidAPI-Key", "AERODATABOX_KEY"),
     ("plk", "PKP PLK", "https://www.plk-sa.pl", "Na razie nieużywany, pociągi podaje Transitous", "PLK_KEY"),
 ]
 FREE = [
@@ -40,7 +41,7 @@ FREE = [
                               ("NASA EONET", "https://eonet.gsfc.nasa.gov", "Zjawiska na Ziemi"), ("Starport", "https://starport.im", "Zakłócenia GPS"),
                               ("kanari.io", "https://kanari.io", "Pożary z satelity"), ("CelesTrak", "https://celestrak.org", "Orbity satelitów"),
                               ("NOAA SWPC", "https://www.swpc.noaa.gov", "Zorza"), ("The Space Devs", "https://thespacedevs.com", "Starty rakiet")]),
-    ("Mapa i wyszukiwarka", [("OpenFreeMap", "https://openfreemap.org", "Podkład mapy"), ("GeoNames", "https://www.geonames.org", "Nazwy miejscowości, CC BY 4.0"), ("OurAirports", "https://ourairports.com", "Lotniska")]),
+    ("Mapa i wyszukiwarka", [("OpenFreeMap", "https://openfreemap.org", "Podkład mapy"), ("GeoNames", "https://www.geonames.org", "Nazwy miejscowości, CC BY 4.0"), ("Wikidata", "https://www.wikidata.org", "Liczba ludności"), ("OurAirports", "https://ourairports.com", "Lotniska")]),
 ]
 
 

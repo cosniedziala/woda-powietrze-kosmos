@@ -8,7 +8,7 @@ import csv, io, math, os, re, sqlite3, subprocess, sys, tempfile, time, unicoded
 
 from city import get, km
 
-DB = os.path.join(os.environ.get("STATE_DIRECTORY", tempfile.gettempdir()), "miejsca.db")
+DB = os.path.join(os.environ.get("STATE_DIRECTORY", tempfile.gettempdir()), "miejsca2.db")
 GEO = "https://download.geonames.org/export/dump/"
 PORTS = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 FRESH = 30 * 86400
@@ -52,12 +52,12 @@ def names(main, others):        # klucz -> nazwa do pokazania
 def store(path, poland, world, districts, ports):
     db = sqlite3.connect(path)
     db.executescript("""pragma journal_mode=off; pragma synchronous=off;
-        create table spots(id integer primary key, port int, name, note, cc, lat real, lon real, pop int, code);
+        create table spots(id integer primary key, port int, name, note, cc, lat real, lon real, pop int, code, geo int, iata, line int);
         create table keys(key, spot int, label, primary key(key, spot)) without rowid;""")
     county = {r[0]: r[1] for r in (line.split("\t") for line in districts.splitlines()) if len(r) > 1 and r[0].startswith("PL.")}
 
-    def add(port, name, note, cc, lat, lon, pop, code, keys):
-        spot = db.execute("insert into spots(port,name,note,cc,lat,lon,pop,code) values(?,?,?,?,?,?,?,?)", (port, name, note, cc, float(lat), float(lon), pop, code)).lastrowid
+    def add(port, name, note, cc, lat, lon, pop, code, keys, geo=None, iata=None, line=0):
+        spot = db.execute("insert into spots(port,name,note,cc,lat,lon,pop,code,geo,iata,line) values(?,?,?,?,?,?,?,?,?,?,?)", (port, name, note, cc, float(lat), float(lon), pop, code, geo, iata, line)).lastrowid
         db.executemany("insert or ignore into keys values(?,?,?)", ((k, spot, label) for k, label in keys))
 
     for home, data in ((True, poland), (False, world)):
@@ -72,7 +72,7 @@ def store(path, poland, world, districts, ports):
                 area = ", ".join(x for x in ("część miasta" if r[7] == "PPLX" else "", part if part != r[1] else "", LANDS.get(r[10], "")) if x)
             known = names(r[1], [r[2], *r[3].split(",")] if int(r[14] or 0) >= 5000 or not home else [r[2]])
             main = fold(r[1])
-            add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, r[1] if home else v) for k, v in known.items() if k != main)])
+            add(0, r[1], area, r[8], r[4], r[5], int(r[14] or 0), "", [(main, None), *((t, None) for t in tails(main)[1:]), *((k, r[1] if home else v) for k, v in known.items() if k != main)], geo=int(r[0]))
     db.execute("create index known on keys(spot)")      # tylko na czas wczytywania
     for a in ports:
         size = SIZE.get(a["type"])
@@ -90,7 +90,7 @@ def store(path, poland, world, districts, ports):
                 city = {k for k, in db.execute("select key from keys where spot=?", near[:1])}
                 town = near[1]
         code = " / ".join(dict.fromkeys(x for x in (iata, icao) if x))
-        add(1, a["name"], ", ".join(x for x in (KIND[a["type"]], town if fold(town) not in fold(a["name"]) else "") if x), a["iso_country"], a["latitude_deg"], a["longitude_deg"], size, code, ((k, "miasto" if k in city else None) for k in (keys | city) - {"airport", ""}))
+        add(1, a["name"], ", ".join(x for x in (KIND[a["type"]], town if fold(town) not in fold(a["name"]) else "") if x), a["iso_country"], a["latitude_deg"], a["longitude_deg"], size, code, ((k, "miasto" if k in city else None) for k in (keys | city) - {"airport", ""}), iata=iata, line=int(a["scheduled_service"] == "yes"))
     db.execute("drop index known")
     db.commit()
     db.close()
@@ -105,6 +105,8 @@ def refresh():
     ports = csv.DictReader(io.StringIO(get(PORTS, timeout=60).decode("utf-8-sig")))
     store(new, rows(get(GEO + "PL.zip", timeout=60), "PL.txt"), rows(get(GEO + "cities5000.zip", timeout=60), "cities5000.txt"), get(GEO + "admin2Codes.txt", timeout=60).decode(), ports)
     os.replace(new, DB)
+    if os.path.exists(old := DB.replace("miejsca2", "miejsca")) and old != DB:
+        os.remove(old)          # poprzedni układ bazy
 
 
 def keep_fresh():
@@ -132,13 +134,13 @@ def find(text, lat=None, lon=None):
             if only and not port:
                 continue
             best = {}
-            for k, label, id, title, note, cc, a, o, pop, code in db.execute(
-                    """select k.key, k.label, s.id, s.name, s.note, s.cc, s.lat, s.lon, s.pop, s.code from keys k join spots s on s.id=k.spot
+            for k, label, id, title, note, cc, a, o, pop, code, geo, iata, line in db.execute(
+                    """select k.key, k.label, s.id, s.name, s.note, s.cc, s.lat, s.lon, s.pop, s.code, s.geo, s.iata, s.line from keys k join spots s on s.id=k.spot
                        where k.key>=? and k.key<? and s.port=? order by k.key=? desc, s.pop desc limit 400""", (key, key + "\uffff", port, key)):
                 far = km(lat, lon, a, o) if lat is not None else 300
                 score = 3 * (k == key) + math.log10(pop + 50) - .8 * math.log10(far + 20) + (cc == "PL") + (.6 if port else -1.5) * bool(label)      # lotnisko tego miasta przed lotniskiem, które ma je tylko w nazwie
                 if id not in best or score > best[id][0]:
-                    best[id] = score, {"name": title if port else label or title, **({"real": title} if not port and label and label != title else {}), "note": note, "cc": cc, "lat": a, "lon": o, "pop": pop, **({"code": code} if code else {})}
+                    best[id] = score, {"name": title if port else label or title, **({"real": title} if not port and label and label != title else {}), "note": note, "cc": cc, "lat": a, "lon": o, "pop": pop, **({"code": code} if code else {}), **({"geo": geo} if geo else {}), **({"iata": iata} if iata and line else {})}
             out[name] = [x for _, x in sorted(best.values(), key=lambda x: -x[0])[:most]]
     finally:
         db.close()

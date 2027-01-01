@@ -7,7 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import city, extra, klucze, live, places, rail, vessel
+import board, city, extra, klucze, live, places, rail, vessel
 extra.FEEDS.update(live.FEEDS)
 extra.MORE.update(live.MORE)
 try:                        # kolejne warstwy z osobnego pliku, opcjonalnie
@@ -503,7 +503,7 @@ class Handler(SimpleHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", 0))
             if not 0 < n <= 4000:
                 raise klucze.Bad("Nieprawidłowe dane")
-            klucze.save(json.loads(self.rfile.read(n)), {"flightbyte": fb_check, "windy": live.windy_check})
+            klucze.save(json.loads(self.rfile.read(n)), {"flightbyte": fb_check, "windy": live.windy_check, "aerodatabox": board.sky_check})
         except klucze.Bad as e:
             return self.reply(400, {"error": str(e)})
         except ValueError:
@@ -511,14 +511,14 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             print("klucze", type(e).__name__)
             return self.reply(500, {"error": "Nie udało się zapisać klucza"})
-        self.reply(200, klucze.listing(user, {"flightbyte": fb_used()}))
+        self.reply(200, klucze.listing(user, {"flightbyte": fb_used(), "aerodatabox": board.sky_used()}))
 
     def do_GET(self):
         u = urlparse(self.path)
         if u.path in ("/api/flight", "/api/schedule"):
             return self.flight(parse_qs(u.query), flight if u.path == "/api/flight" else schedule)
         if u.path == "/api/sources":
-            return self.safe(lambda: klucze.listing(self.headers.get("X-User"), {"flightbyte": fb_used()}))
+            return self.safe(lambda: klucze.listing(self.headers.get("X-User"), {"flightbyte": fb_used(), "aerodatabox": board.sky_used()}))
         if u.path == "/api/orbits":
             return self.safe(orbits)
         if u.path == "/api/ship":
@@ -537,6 +537,22 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/ride":   # przystanki jednego pociągu lub autokaru
             trip = parse_qs(u.query).get("id", [""])[0]
             return self.safe(lambda: rail.ride(trip)) if re.fullmatch(r"\d{8}_\d\d:\d\d_[\w.:|/+ -]{1,160}", trip) else self.reply(400, {"error": "id"})
+        if u.path == "/api/town":   # karta miasta: ludność, dworce, lotniska
+            try:
+                q = parse_qs(u.query)
+                lat, lon, pop, geo = (float(q.get(k, ["0"])[0]) for k in ("lat", "lon", "pop", "geo"))
+                if not (abs(lat) <= 90 and abs(lon) <= 180 and 0 <= pop < 1e9 and 0 <= geo < 1e12):
+                    raise ValueError
+            except ValueError:
+                return self.reply(400, {"error": "lat, lon"})
+            return self.safe(lambda: board.town(int(geo), lat, lon, pop))
+        if u.path == "/api/board":  # odjazdy albo przyjazdy z jednego dworca na dobę
+            q = parse_qs(u.query)
+            stop = q.get("stop", [""])[0]
+            return self.safe(lambda: board.trains(stop, q.get("arrive", [""])[0] == "1")) if re.fullmatch(r"[\w.:|/+() -]{1,200}", stop) else self.reply(400, {"error": "stop"})
+        if u.path == "/api/flights":
+            port = parse_qs(u.query).get("port", [""])[0]
+            return self.safe(lambda: board.flights(port)) if re.fullmatch("[A-Z]{3}", port) and board.known(port) else self.reply(400, {"error": "port"})
         if u.path == "/api/find":   # miejscowości i lotniska; środek mapy tylko układa kolejność
             q = parse_qs(u.query)
             try:

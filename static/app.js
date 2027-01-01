@@ -23,7 +23,7 @@ const extra = Object.fromEntries(Object.keys(POINTS).map(L => [L, { items: new M
 let on = store.get('warstwy', null) || { ...store.get('layers', {}), air: true, sea: true, city: true, rail: true };
 if ('iss' in on) { if (on.iss) on.orbit = true; delete on.iss; }      // dawna warstwa stawiała znak ISS nad domem, prawdziwa stacja jest w satelitach
 let rules = WPKF.restore(store.get('filters', null));
-const find = id => { if (id == null) return; for (const f of Object.values(fleets)) if (f.has(id)) return f.get(id); for (const e of Object.values(extra)) if (e.items.has(id)) return e.items.get(id); };
+const find = id => { if (id == null) return; if (id === 'spot') return spot?.mark ? Object.assign(spot, { id, L: 'spot' }) : undefined; for (const f of Object.values(fleets)) if (f.has(id)) return f.get(id); for (const e of Object.values(extra)) if (e.items.has(id)) return e.items.get(id); };
 const visible = p => p.id === picked || WPKF.passes(p, rules);
 let follow = false;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -809,7 +809,7 @@ function draw() {
     }
   } else if (!far) { g.fillStyle = '#ff8a5c'; g.beginPath(); g.arc(h.x, h.y, 5, 0, 7); g.fill(); }
   if (spot?.mark) {           // miejsce z wyszukiwarki
-    const q = project(spot), y = q.y - 13; if (!q.out) { WPKI.sign(g, spot.mark, q.x, y, 11, '#ff8a5c'); g.font = '600 15px Barlow,sans-serif'; const w = g.measureText(spot.name).width / 2 + 4; text(spot.name, q.x, y - 17, '#f3efe6', g.font, 'center'); boxes.push([q.x - 13, y - 13, q.x + 13, y + 13], [q.x - w, y - 32, q.x + w, y - 12]); }
+    const q = project(spot), y = q.y - 13; if (!q.out) { shown.push({ x: q.x, y, p: find('spot') }); WPKI.sign(g, spot.mark, q.x, y, 11, '#ff8a5c'); g.font = '600 15px Barlow,sans-serif'; const w = g.measureText(spot.name).width / 2 + 4; text(spot.name, q.x, y - 17, '#f3efe6', g.font, 'center'); boxes.push([q.x - 13, y - 13, q.x + 13, y + 13], [q.x - w, y - 32, q.x + w, y - 12]); }
   }
   drawPoints(boxes); if (on.rail) drawRail(boxes); if (on.city) drawCity(boxes); if (on.sea) drawShips(boxes);
   const tilt = view === 'map' ? map.getBearing() : 0;
@@ -886,6 +886,7 @@ function status() {           // co widać, skąd i jak świeże
   $('wet').hidden = !(on.rain && view === 'map' && wet);
 }
 function signOf(p) {          // ikona i kolor obiektu, takie same jak na mapie
+  if (p.L === 'spot') return [p.mark, '#ff8a5c'];
   const id = p.L === 'city' ? p.type + 'F' : WPKI.of(p), own = POINTS[p.L]?.[3]?.color; if (own) return [id, own(p)];
   return [id, p.L === 'air' ? tint(p.alt) : p.L === 'sea' ? kindOf(p)[1] : p.L === 'city' ? RIDE[p.type][0] : p.L === 'rail' ? TRAIN[p.kind][0] : p.L === 'temp' ? heat(p.val) : p.L === 'nature' ? WILD[p.kind] || '#e6d28f' : LVL[p.lvl] || '#f3efe6'];
 }
@@ -896,11 +897,11 @@ function mapsAt(at) {         // Google Maps z pinezką dokładnie tam, gdzie ob
 function card() {
   $('facts').hidden = false; $('acts').hidden = false; $('a-map').hidden = $('a-info').hidden = $('a-ear').hidden = $('a-cam').hidden = $('photo').hidden = true; $('route').classList.remove('sea');
   status();
-  if (WPK.space?.picked()) { screen(null); $('acts').hidden = true; $('card').hidden = false; WPK.space.card(); return; }
-  const p = find(picked); $('card').hidden = !p; screen(p); if (!p) { follow = false; return; }
+  if (WPK.space?.picked()) { screen(null); $('acts').hidden = true; $('card').hidden = false; WPK.town?.(null); WPK.space.card(); return; }
+  const p = find(picked); $('card').hidden = !p; screen(p); WPK.town?.(p?.L === 'spot' ? p : null); if (!p) { follow = false; return; }
   badge(...signOf(p)); mapsAt(where(p));
   $('route').hidden = $('fly').hidden = $('plan').hidden = $('links').hidden = $('a-play').hidden = true;
-  $('a-follow').hidden = view !== 'map' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow);
+  $('a-follow').hidden = view !== 'map' || p.L === 'spot' || !!POINTS[p.L]; $('a-follow').setAttribute('aria-pressed', follow); if (p.L === 'spot') { $('info').hidden = true; return; }
   if (p.L === 'sea') { ear(where(p), 'sea', 80); return seaCard(p); } if (p.L === 'city') return cityCard(p); if (p.L === 'rail') return railCard(p); if (p.L !== 'air') return pointCard(p);
   ear(where(p), 'air', airReach(p));
   $('l1').textContent = 'Wysokość'; $('l2').textContent = 'Prędkość'; $('l3').textContent = 'Od Ciebie';
@@ -961,12 +962,12 @@ WPK.app = {
     if (!yes && find(picked)?.L === L) picked = null; if (L === 'rain') { $('wet').textContent = 'Deszcz'; } credit(); rain(); draw(); card(); poll();
   },
   selected() {                // do panelu: wybrany obiekt i co można z nim zrobić
-    const p = find(picked), group = p && WPKF.groupOf(p); if (!p) return null;
+    const p = find(picked); if (!p || p.L === 'spot') return null; const group = WPKF.groupOf(p);
     const hide = rule => { rules.hidden = [...rules.hidden.filter(h => h.id !== rule.id || h.group !== rule.group), rule]; choose(null); saveRules(); };
     return { name: labelOf(p), sign: signOf(p), hide: () => hide({ L: p.L, id: p.id, label: labelOf(p) }), group: group && groupName(p),
       hideGroup: () => hide({ L: p.L, group, label: groupName(p) }), onlyGroup: () => { rules.only[p.L] = { group, label: groupName(p) }; saveRules(); } };
   },
-  keysChanged: () => { flights.clear(); extra.cam.key = ''; card(); },
+  keysChanged: () => { WPK.townKeys?.(); flights.clear(); extra.cam.key = ''; card(); },
   changed: saveRules, reset() { rules = WPKF.fresh(); saveRules(); },
   search(words) {
     const w = words.trim().toLowerCase(); if (!w) return [];
@@ -982,7 +983,8 @@ WPK.app = {
   goPlace(p, port) {          // miejscowość albo lotnisko z wyszukiwarki
     choose(null); WPK.space?.select(null);
     const km = port ? p.pop > 5e5 ? 10 : p.pop > 5000 ? 6 : 3 : p.pop > 4e5 ? 14 : p.pop > 1e5 ? 9 : p.pop > 2e4 ? 6 : p.pop > 3000 ? 4 : 2.5;
-    goSpot({ name: p.name, lat: p.lat, lon: p.lon, km, mark: port ? 'port' : 'town' });
+    goSpot({ name: p.name, lat: p.lat, lon: p.lon, km, mark: port ? 'port' : 'town', note: p.note, cc: p.cc, pop: p.pop, geo: p.geo, iata: p.iata, code: p.code });
+    choose('spot'); if (view === 'map') map.once('moveend', () => { if (picked === 'spot') reveal(); });
   },
   goTo(id) {
     if (String(id).startsWith('orb:')) { const at = WPK.space.goTo(+id.slice(4)); if (at) { choose(null); WPK.space.goTo(+id.slice(4)); if (view === 'map') map.easeTo({ center: [at.lon, at.lat], zoom: Math.min(map.getZoom(), 2.5), duration: calm ? 0 : 700 }); card(); draw(); } return; }
