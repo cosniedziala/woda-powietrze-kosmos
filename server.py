@@ -545,7 +545,7 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError
             except ValueError:
                 return self.reply(400, {"error": "lat, lon"})
-            return self.safe(lambda: board.town(int(geo), lat, lon, pop))
+            return self.safe(lambda: board.town(int(geo), lat, lon, pop, q.get("name", [""])[0][:80]))
         if u.path == "/api/board":  # odjazdy albo przyjazdy z jednego dworca na dobę
             q = parse_qs(u.query)
             stop = q.get("stop", [""])[0]

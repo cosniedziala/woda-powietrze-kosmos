@@ -38,7 +38,7 @@ def people(geo):
 
 
 # ---------- dworce ----------
-def group(stops, lat, lon, reach):
+def group(stops, lat, lon, reach, town=""):
     """Perony sklejone w dworce. Bierzemy te w zasięgu miejscowości, a gdy ich nie ma, dwa najbliższe."""
     out = {}
     for s in stops:
@@ -51,15 +51,16 @@ def group(stops, lat, lon, reach):
         g["km"] = min(g["km"], km(lat, lon, s["lat"], s["lon"]))
         g["rail"] |= bool(kinds & RAIL)
         g["weight"] = max(g["weight"], (s.get("importance") or 0) * (3 if kinds & RAIL else 1))
-    near = sorted((g for g in out.values() if g["km"] <= reach), key=lambda g: -g["weight"])[:8] or sorted(out.values(), key=lambda g: g["km"])[:2]
+    own = places.fold(town)             # dworzec z nazwą miasta przed stacją sąsiedniego
+    near = sorted((g for g in out.values() if g["km"] <= reach), key=lambda g: -g["weight"] / (1 + g["km"] / 3) * (5 if own and places.fold(g["name"]).startswith(own) else 1))[:12] or sorted(out.values(), key=lambda g: g["km"])[:2]
     return [{"id": g["id"], "name": g["name"], "rail": g["rail"], "km": round(g["km"], 1)} for g in near]
 
 
-def stations(lat, lon, pop):
+def stations(lat, lon, pop, name=""):
     reach = 12 if pop > 4e5 else 8 if pop > 1e5 else 5 if pop > 2e4 else 3.5
     far = max(15, reach)
     a, o = far / 111, far / (111 * max(.2, math.cos(math.radians(lat))))
-    return group(json.loads(get(API.replace("/v5/", "/v1/") + "map/stops?" + urlencode({"min": f"{lat - a:.4f},{lon - o:.4f}", "max": f"{lat + a:.4f},{lon + o:.4f}"}), timeout=20)), lat, lon, reach)
+    return group(json.loads(get(API.replace("/v5/", "/v1/") + "map/stops?" + urlencode({"min": f"{lat - a:.4f},{lon - o:.4f}", "max": f"{lat + a:.4f},{lon + o:.4f}"}), timeout=20)), lat, lon, reach, name)
 
 
 def timetable(data, arrive, now):
@@ -217,11 +218,11 @@ def flights(port):
         return new
 
 
-def town(geo, lat, lon, pop):
+def town(geo, lat, lon, pop, title=""):
     """Wszystko, co karta pokazuje od razu. Brak jednego źródła nie zabiera reszty."""
     out = {"people": None, "stations": [], "airports": [], "bad": []}
     for name, make in (("people", lambda: keep(("people", geo), 7 * DAY, lambda: people(geo)) if geo else None),
-                       ("stations", lambda: keep(("stations", round(lat, 3), round(lon, 3), pop > 1e5), DAY, lambda: stations(lat, lon, pop))), ("airports", lambda: airports(lat, lon))):
+                       ("stations", lambda: keep(("stations", round(lat, 3), round(lon, 3), pop > 1e5, title), DAY, lambda: stations(lat, lon, pop, title))), ("airports", lambda: airports(lat, lon))):
         try:
             out[name] = make()
         except Exception as e:

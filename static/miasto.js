@@ -12,7 +12,7 @@ async function open(p) {
   const c = now = { key: [p.mark, p.lat, p.lon].join(), place: p, data: null, tab: p.mark === 'port' ? 'out' : 'dep', stop: '', port: p.iata || '', more: STEP, lists: {} };
   if (p.mark === 'port') { c.data = { people: null, stations: [], airports: p.iata ? [{ iata: p.iata, name: p.name, km: 0 }] : [], bad: [] }; load(); return; }
   draw();
-  try { c.data = await ask(`api/town?lat=${p.lat}&lon=${p.lon}&pop=${p.pop || 0}&geo=${p.geo || 0}`); }
+  try { c.data = await ask(`api/town?lat=${p.lat}&lon=${p.lon}&pop=${p.pop || 0}&geo=${p.geo || 0}&name=${encodeURIComponent(p.name)}`); }
   catch { c.data = { people: null, stations: [], airports: [], bad: ['people', 'stations', 'airports'] }; }
   c.stop = c.data.stations[0]?.id || ''; c.port = c.data.airports[0]?.iata || '';
   if (!c.stop && c.port && !c.data.bad.includes('stations')) c.tab = 'out';

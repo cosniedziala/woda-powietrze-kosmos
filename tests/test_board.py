@@ -14,6 +14,8 @@ class Trains(unittest.TestCase):
         s = [stop("Miasto Główne", "a", 52.40, ["REGIONAL_RAIL"]), stop("Miasto Główne", "a", 52.401, ["BUS"]), stop("Dworzec autobusowy", "b", 52.41, ["COACH"], .002), stop("Daleko", "c", 52.50, ["REGIONAL_RAIL"]), stop("Tramwaj", "d", 52.4, ["TRAM"])]
         self.assertEqual([(g["id"], g["rail"]) for g in board.group(s, 52.4, 16.9, 5)], [("a", True), ("b", False)])
         self.assertEqual([g["name"] for g in board.group(s[3:], 52.4, 16.9, 5)], ["Daleko"])
+        s = [stop("Obce Główne", "a", 52.42, ["REGIONAL_RAIL"], .003), stop("Miasto koło Obcego", "b", 52.40, ["REGIONAL_RAIL"], .001)]
+        self.assertEqual(board.group(s, 52.4, 16.9, 5, "Miasto")[0]["id"], "b")
 
     def row(self, now, **more):
         place = {"parentId": "x", "tz": "Europe/Warsaw", "scheduledDeparture": iso(now + 600), "departure": iso(now + 900), "scheduledArrival": iso(now + 500), "arrival": iso(now + 800), "track": "3", **more.pop("place", {})}
